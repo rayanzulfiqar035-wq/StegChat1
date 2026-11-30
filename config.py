@@ -89,6 +89,7 @@ class Config:
     MESSAGE_TTL_DAYS = _env_days("MESSAGE_TTL_DAYS", 7)
     MAX_TEXT_BYTES = _env_int("MAX_TEXT_BYTES", 16384)
     MAX_STEGO_BYTES = _env_int("MAX_STEGO_BYTES", 3145728)
+    MAX_AUDIO_STEGO_BYTES = _env_int("MAX_AUDIO_STEGO_BYTES", 10485760)
     MAX_PENDING_PER_PAIR = _env_int("MAX_PENDING_PER_PAIR", 100)
 
     SESSION_MINUTES = _env_int("SESSION_MINUTES", 30)
@@ -108,8 +109,8 @@ class Config:
     # SECURITY: only send the session cookie over HTTPS connections.
     SESSION_COOKIE_SECURE = True
     # Cap incoming request bodies to slightly above the largest allowed envelope
-    # (MAX_STEGO_BYTES = 3 MiB) to prevent memory exhaustion via oversized uploads.
-    MAX_CONTENT_LENGTH = max(MAX_TEXT_BYTES, 4 * ((MAX_STEGO_BYTES + 2) // 3)) + 65536
+    # (MAX_AUDIO_STEGO_BYTES = 10 MiB) to prevent memory exhaustion via oversized uploads.
+    MAX_CONTENT_LENGTH = max(MAX_TEXT_BYTES, 4 * ((max(MAX_STEGO_BYTES, MAX_AUDIO_STEGO_BYTES) + 2) // 3)) + 65536
 
     @classmethod
     def validate(cls) -> None:

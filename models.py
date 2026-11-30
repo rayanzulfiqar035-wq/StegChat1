@@ -79,8 +79,10 @@ class PendingMessage(db.Model):
                 "sig": self.signature}
         if self.kind == "text":
             envelope.update(iv=self.iv, ct=self.ciphertext)
-        else:
+        elif self.kind == "stego":
             envelope["img"] = self.ciphertext
+        else:
+            envelope["audio"] = self.ciphertext
         return envelope
 
 

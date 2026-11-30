@@ -25,7 +25,7 @@ def test_new_workspace_pages_require_authentication(app, path):
     assert "unsafe-inline" not in signed_in.headers["Content-Security-Policy"]
 
 
-@pytest.mark.parametrize("path", ["/stego/audio", "/stego/text"])
+@pytest.mark.parametrize("path", ["/stego/text"])
 def test_placeholders_have_no_upload_or_message_endpoint(app, path):
     client = login(app)
     response = client.get(path, base_url=BASE)
@@ -33,4 +33,15 @@ def test_placeholders_have_no_upload_or_message_endpoint(app, path):
     assert "chat.js" not in response.text and "socket.io.min.js" not in response.text
     result = client.post(path, base_url=BASE, headers={
         "Referer": BASE + path, "X-CSRFToken": csrf(client)})
+    assert result.status_code == 405
+
+
+def test_audio_stego_page_loads_and_protects_upload_endpoint(app):
+    client = login(app)
+    response = client.get("/stego/audio", base_url=BASE)
+    assert response.status_code == 200
+    assert "audio_chat.js" in response.text and "socket.io.min.js" in response.text
+    # State-changing POST to page directly is not allowed (all messaging is over WebSocket)
+    result = client.post("/stego/audio", base_url=BASE, headers={
+        "Referer": BASE + "/stego/audio", "X-CSRFToken": csrf(client)})
     assert result.status_code == 405

@@ -1,17 +1,22 @@
 /* Base styles for the secure chat UI.
-   Deliberately dependency-free: no CDN fonts, no external assets, so the
-   Content-Security-Policy added in Step 8 can stay strict. */
+   Soft Neo-Brutalist Green Theme — sage-green background, forest-green accents,
+   bold borders and offset shadows. No CDN fonts, no external assets. */
 
 :root {
-  --bg: #12140f;
-  --surface: #1b1e17;
-  --surface-raised: #23271d;
-  --border: #343a2b;
-  --text: #e8e6dc;
-  --text-muted: #a3a68f;
-  --accent: #d8b34a;
-  --danger: #d1584f;
-  --radius: 10px;
+  --bg: #BDC9BC;
+  --surface: #CAD6CA;
+  --surface-raised: #D4E0D4;
+  --border: #3A5230;
+  --text: #1A2E1A;
+  --text-muted: #4A6840;
+  --accent: #2E6B2E;
+  --accent-bright: #5A9E5A;
+  --accent-lime: #7DC47D;
+  --danger: #B53A2F;
+  --warning: #9A6B00;
+  --radius: 12px;
+  --shadow: 3px 3px 0px #3A5230;
+  --shadow-sm: 2px 2px 0px #3A5230;
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
@@ -60,6 +65,7 @@ p {
 
 a {
   color: var(--accent);
+  font-weight: 500;
 }
 
 .muted {
@@ -78,7 +84,7 @@ a {
   top: 0;
   padding: var(--space-1) var(--space-2);
   background-color: var(--accent);
-  color: #12140f;
+  color: #fff;
   z-index: 10;
 }
 
@@ -93,13 +99,14 @@ a {
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 2px solid var(--border);
   background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .brand {
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 0.85rem;
   color: var(--accent);
@@ -130,7 +137,7 @@ a {
 }
 
 .nav-btn:hover {
-  opacity: 0.8;
+  opacity: 0.75;
 }
 
 .site-main {
@@ -143,19 +150,23 @@ a {
 
 .panel {
   background-color: var(--surface-raised);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: var(--radius);
   padding: var(--space-3);
+  box-shadow: var(--shadow);
 }
 
 .site-footer {
   padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--border);
+  border-top: 2px solid var(--border);
   text-align: center;
+  background: var(--surface);
 }
 
 .site-footer p {
   margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
 }
 
 @media (max-width: 30rem) {
@@ -170,7 +181,7 @@ a {
   }
 }
 
-/* ── Forms (Step 2) ─────────────────────────────────────────────────────── */
+/* ── Forms ─────────────────────────────────────────────────────── */
 
 .auth-panel {
   max-width: 26rem;
@@ -186,31 +197,34 @@ a {
 
 .field label {
   font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .field input[type="text"],
 .field input[type="password"] {
-  background-color: var(--bg);
-  border: 1px solid var(--border);
+  background-color: var(--surface-raised);
+  border: 2px solid var(--border);
   border-radius: calc(var(--radius) / 2);
   color: var(--text);
   font-family: var(--font-body);
   font-size: 1rem;
   padding: 0.5rem 0.75rem;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-shadow: var(--shadow-sm);
 }
 
 .field input[type="text"]:focus,
 .field input[type="password"]:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-bright);
+  box-shadow: 3px 3px 0px var(--accent-bright);
 }
 
 .field-error {
   color: var(--danger);
   font-size: 0.85rem;
+  font-weight: 500;
 }
 
 .field-hint {
@@ -228,17 +242,19 @@ a {
   margin-bottom: var(--space-2);
   padding: 0.5rem 0.75rem;
   font-size: 0.9rem;
+  border: 2px solid;
+  font-weight: 500;
 }
 
 .flash--success {
-  background-color: color-mix(in srgb, var(--accent) 15%, transparent);
-  border: 1px solid var(--accent);
+  background-color: color-mix(in srgb, var(--accent-bright) 20%, var(--surface-raised));
+  border-color: var(--accent);
   color: var(--accent);
 }
 
 .flash--error {
-  background-color: color-mix(in srgb, var(--danger) 15%, transparent);
-  border: 1px solid var(--danger);
+  background-color: color-mix(in srgb, var(--danger) 15%, var(--surface-raised));
+  border-color: var(--danger);
   color: var(--danger);
 }
 
@@ -251,32 +267,46 @@ a {
 /* ── Buttons ────────────────────────────────────────────────────────────── */
 
 .btn {
-  border: none;
+  border: 2px solid transparent;
   border-radius: calc(var(--radius) / 2);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   font-family: var(--font-body);
   font-size: 0.95rem;
-  font-weight: 500;
+  font-weight: 700;
   padding: 0.5rem 1.25rem;
   text-decoration: none;
-  transition: opacity 0.15s;
+  transition: transform 0.1s, box-shadow 0.1s;
+  box-shadow: var(--shadow-sm);
 }
 
 .btn:hover {
-  opacity: 0.85;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px var(--border);
+}
+
+.btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px var(--border);
 }
 
 .btn--primary {
   background-color: var(--accent);
-  color: #12140f;
+  color: #fff;
+  border-color: var(--border);
 }
 
 .btn--ghost {
-  background-color: transparent;
-  border: 1px solid var(--border);
+  background-color: var(--surface-raised);
+  border: 2px solid var(--border);
   color: var(--text-muted);
+}
+
+.btn--ghost:hover {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--accent);
 }
 
 .btn--small {
@@ -284,7 +314,7 @@ a {
   padding: 0.3rem 0.75rem;
 }
 
-/* ── Chat UI (Step 4) ─────────────────────────────────────────────────── */
+/* ── Chat UI ─────────────────────────────────────────────────── */
 
 .chat-panel {
   display: flex;
@@ -297,15 +327,16 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  background-color: var(--surface);
-  border: 1px solid var(--border);
+  background-color: var(--surface-raised);
+  border: 2px solid var(--border);
   border-radius: calc(var(--radius) / 2);
   padding: 0.4rem 0.75rem;
+  box-shadow: var(--shadow-sm);
 }
 
 .recipient-bar label {
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: 600;
   font-size: 0.9rem;
 }
 
@@ -328,9 +359,10 @@ a {
   flex-direction: column;
   gap: 0.6rem;
   background-color: var(--bg);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: calc(var(--radius) / 2);
   padding: var(--space-2);
+  box-shadow: inset 1px 1px 4px rgba(0,0,0,0.08);
 }
 
 .message-item {
@@ -340,18 +372,26 @@ a {
   padding: 0.5rem 0.75rem;
   border-radius: calc(var(--radius) / 2);
   word-break: break-word;
+  border: 2px solid;
 }
 
 .message-item--outgoing {
   align-self: flex-end;
-  background-color: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
-  border: 1px solid var(--accent);
+  background-color: var(--accent);
+  border-color: var(--border);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.message-item--outgoing .message-sender {
+  color: rgba(255,255,255,0.75);
 }
 
 .message-item--incoming {
   align-self: flex-start;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
+  background-color: var(--surface-raised);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 .message-header {
@@ -362,7 +402,7 @@ a {
 
 .message-sender {
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--accent);
 }
 
@@ -386,10 +426,12 @@ a {
 
 .chat-status--success {
   color: var(--accent);
+  font-weight: 600;
 }
 
 .chat-status--error {
   color: var(--danger);
+  font-weight: 600;
 }
 
 .chat-form {
@@ -399,8 +441,8 @@ a {
 
 .message-input {
   flex: 1 1 auto;
-  background-color: var(--bg);
-  border: 1px solid var(--border);
+  background-color: var(--surface-raised);
+  border: 2px solid var(--border);
   border-radius: calc(var(--radius) / 2);
   color: var(--text);
   font-family: var(--font-body);
@@ -408,13 +450,14 @@ a {
   padding: 0.5rem 0.75rem;
   outline: none;
   transition: border-color 0.15s;
+  box-shadow: var(--shadow-sm);
 }
 
 .message-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-bright);
 }
 
-/* ── Key Management & Fingerprints (Step 5) ────────────────────────────── */
+/* ── Key Management & Fingerprints ────────────────────────────── */
 
 .is-hidden {
   display: none !important;
@@ -431,7 +474,7 @@ a {
   align-items: center;
   gap: 0.4rem;
   font-size: 0.75rem;
-  background-color: var(--surface);
+  background-color: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0.2rem 0.5rem;
@@ -448,7 +491,7 @@ a {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.8rem;
-  background-color: var(--surface);
+  background-color: var(--surface-raised);
   border-left: 3px solid var(--accent);
   padding: 0.35rem 0.75rem;
   border-radius: calc(var(--radius) / 4);
@@ -460,10 +503,11 @@ a {
 }
 
 .security-alert {
-  background-color: color-mix(in srgb, var(--danger) 15%, var(--surface-raised));
-  border: 1px solid var(--danger);
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--surface-raised));
+  border: 2px solid var(--danger);
   border-radius: calc(var(--radius) / 2);
   padding: var(--space-2);
+  box-shadow: var(--shadow-sm);
 }
 
 .alert-content {
@@ -489,11 +533,11 @@ a {
   margin-top: 0.25rem;
 }
 
-/* Local steganography lab: existing theme, external stylesheet only. */
+/* Local steganography lab */
 .stego-lab textarea, .stego-lab select {
-  background-color: var(--bg);
+  background-color: var(--surface-raised);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: 5px;
   padding: 0.6rem;
   font: inherit;

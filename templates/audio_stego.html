@@ -1,0 +1,155 @@
+{% extends "workspace.html" %}
+{% block title %}Audio stego &mdash; StegChat{% endblock %}
+{% block workspace_body_class %} stego-image-page stego-audio-page{% endblock %}
+{% block workspace_content %}
+<a class="back-link" href="{{ url_for('stego') }}">{{ icon('back') }} Choose another transport</a>
+<header class="workspace-heading">
+  <div>
+    <span class="eyebrow">AUDIO STEGANOGRAPHY</span>
+    <h1>A message between the sounds<span class="brand-dot">.</span></h1>
+    <p class="muted">Hide an encrypted secret inside a 16-bit PCM WAV carrier or extract from a received audio file.</p>
+  </div>
+  <span class="privacy-pill">{{ icon('shield') }} End-to-end encrypted</span>
+</header>
+
+<section class="panel chat-panel audio-composer" data-max-audio-bytes="{{ config.MAX_AUDIO_STEGO_BYTES }}">
+  <div class="chat-header">
+    <div class="user-meta">
+      <div><span class="muted">Logged in as </span><strong id="current-username" class="username-label">{{ current_user.username }}</strong></div>
+      <div class="fingerprint-badge" id="my-fingerprint-box" title="Your public key fingerprint"><span class="muted">Your key</span><span id="my-fingerprint" class="mono">Loading...</span></div>
+    </div>
+    <div class="audio-tab-switches">
+      <button type="button" id="tab-embed-btn" class="btn btn--ghost btn--small is-active">{{ icon('audio') }} Embed & Send</button>
+      <button type="button" id="tab-extract-btn" class="btn btn--ghost btn--small">{{ icon('lock') }} Local Extract</button>
+    </div>
+  </div>
+
+  {# Embed & Send Section #}
+  <div id="embed-section" class="audio-mode-section">
+    {% include "_phonebook.html" %}
+    <div id="security-alert" class="security-alert is-hidden" role="alert">
+      <div class="alert-content"><strong id="alert-title">Security Alert</strong><p id="alert-message"></p><div id="alert-actions" class="alert-actions"></div></div>
+    </div>
+
+    <div class="recipient-bar">
+      <label for="recipient-input">To</label>
+      <input type="text" id="recipient-input" class="recipient-input" list="phonebook-options" placeholder="Choose an approved phonebook contact" autocomplete="off" spellcheck="false" required>
+    </div>
+    <div id="contact-security-bar" class="contact-security-bar is-hidden">
+      <span class="muted">Contact key</span><span id="contact-fingerprint" class="mono"></span>
+    </div>
+
+    <div class="image-composer-grid audio-composer-grid">
+      <div class="image-composer-fields">
+        {# Audio cover picker #}
+        <div class="field cover-field">
+          <label for="audio-cover-input">Cover audio <span class="field-optional">16-BIT PCM WAV</span></label>
+          <div class="cover-upload">
+            {{ icon('audio') }}
+            <span>Choose a WAV carrier or record your voice</span>
+            <input id="audio-cover-input" type="file" accept="audio/wav,audio/x-wav,.wav">
+            <div class="audio-record-row">
+              <button type="button" id="record-audio-btn" class="btn btn--ghost btn--small">{{ icon('audio') }} <span id="record-btn-text">Record 16-bit WAV</span></button>
+              <span id="recording-status" class="field-hint recording-live is-hidden">Recording... (speak into microphone)</span>
+            </div>
+          </div>
+          <div class="cover-file-row">
+            <span id="audio-filename" class="field-hint">No WAV file selected</span>
+            <button id="remove-audio" class="btn btn--ghost btn--small is-hidden" type="button">Remove audio</button>
+          </div>
+          <span class="field-hint">Carrier must be uncompressed 16-bit linear PCM WAV. Max envelope size 10 MiB.</span>
+          <div class="capacity-meter-box">
+            <div id="audio-capacity-details" class="field-hint" aria-live="polite"></div>
+            <div id="audio-capacity-bar-track" class="capacity-bar-track is-hidden">
+              <div id="audio-capacity-bar-fill" class="capacity-bar-fill"></div>
+            </div>
+          </div>
+          <span id="audio-usage" class="field-hint" aria-live="polite"></span>
+          <span id="audio-warning" class="field-error" role="status"></span>
+        </div>
+
+        {# Secret message form #}
+        <form id="audio-chat-form" class="chat-form image-message-form" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="audio-message-input">
+            <span>Your secret message</span>
+            <span id="audio-message-counter" class="field-hint">0 / 2,000</span>
+          </label>
+          <textarea id="audio-message-input" class="message-input" rows="4" placeholder="Type secret message to embed into the audio carrier..." maxlength="2000" autocomplete="off" required></textarea>
+          <div class="message-form-actions">
+            <button type="button" id="clear-message-btn" class="btn btn--ghost btn--small">Clear text</button>
+            <button type="submit" id="audio-send-btn" class="btn btn--primary" disabled>{{ icon('lock') }} Encrypt & Send Audio</button>
+          </div>
+        </form>
+        <div id="chat-status" class="chat-status" role="status" aria-live="polite"></div>
+      </div>
+
+      {# Preview stage #}
+      <aside class="cover-preview-panel audio-preview-panel" aria-label="Audio carrier preview">
+        <div class="section-heading"><span class="eyebrow">AUDIO CARRIER PREVIEW</span>{{ icon('audio') }}</div>
+        <div class="audio-preview-stage">
+          <div id="audio-preview-empty">
+            {{ icon('audio') }}
+            <p>Your audio carrier.</p>
+            <span class="muted">Upload or record a WAV to inspect channels, sample rate, and test playback.</span>
+          </div>
+          <div id="audio-preview-content" class="audio-preview-details is-hidden">
+            <audio id="audio-player" controls preload="metadata"></audio>
+            <div class="audio-specs">
+              <div class="spec-row"><span class="muted">Channels:</span> <strong id="spec-channels">-</strong></div>
+              <div class="spec-row"><span class="muted">Sample rate:</span> <strong id="spec-rate">-</strong></div>
+              <div class="spec-row"><span class="muted">Bit depth:</span> <strong id="spec-depth">-</strong></div>
+              <div class="spec-row"><span class="muted">Total samples:</span> <strong id="spec-samples">-</strong></div>
+              <div class="spec-row"><span class="muted">Max capacity:</span> <strong id="spec-capacity">-</strong></div>
+            </div>
+            <a id="download-stego-wav" class="btn btn--ghost btn--small is-hidden" download="stego_message.wav">Download generated WAV</a>
+          </div>
+        </div>
+        <p class="field-hint">WAV samples and secrets are processed entirely inside your browser. Only the encrypted steganographic carrier is sent over the wire.</p>
+      </aside>
+    </div>
+
+    {# Conversation view for audio deliveries #}
+    <div class="delivery-heading">
+      <h2>Audio Conversation</h2>
+      <span class="muted">Incoming messages are verified and decrypted in this browser.</span>
+    </div>
+    <div id="messages-list" class="messages-list image-messages-list" aria-live="polite" aria-label="Messages">
+      <div class="messages-empty">{{ icon('chat') }}<p>Your sent and received audio messages appear here.</p></div>
+    </div>
+  </div>
+
+  {# Local Extraction Section #}
+  <div id="extract-section" class="audio-mode-section is-hidden">
+    <div class="section-heading">
+      <div>
+        <h2>Extract Secret from WAV File</h2>
+        <p class="muted">Select a stego WAV audio file to extract the hidden payload using your private identity keys or a sender's public keys.</p>
+      </div>
+      <span class="availability-badge">{{ icon('lock') }} Client-side only</span>
+    </div>
+    <div class="field">
+      <label for="extract-file-input">Stego WAV carrier</label>
+      <input id="extract-file-input" type="file" accept="audio/wav,audio/x-wav,.wav">
+    </div>
+    <div class="extract-audio-preview is-hidden" id="extract-player-container">
+      <audio id="extract-audio-player" controls preload="metadata"></audio>
+    </div>
+    <div class="field">
+      <label for="extract-sender-input">Sender username (to verify signature and key agreement)</label>
+      <input type="text" id="extract-sender-input" placeholder="Sender username" autocomplete="off" spellcheck="false">
+    </div>
+    <button type="button" id="extract-action-btn" class="btn btn--primary" disabled>{{ icon('lock') }} Extract & Decrypt</button>
+    <div id="extract-status" class="chat-status" role="status" aria-live="polite"></div>
+    <div id="extract-result-box" class="extract-result-box is-hidden">
+      <h3>Decrypted Secret Message</h3>
+      <div id="extracted-text-output" class="stego-output" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block workspace_scripts %}
+<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/audio_chat.js') }}"></script>
+{% endblock %}

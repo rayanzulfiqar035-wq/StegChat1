@@ -45,7 +45,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
              frame_options="DENY", referrer_policy="strict-origin",
              content_security_policy={
                  "default-src": "'self'", "script-src": "'self'", "style-src": "'self'",
-                 "img-src": "'self' blob: data:",
+                 "img-src": "'self' blob: data:", "media-src": "'self' blob:",
                  "connect-src": app.config["CSP_CONNECT_SRC"],
                  "frame-ancestors": "'none'", "base-uri": "'self'", "form-action": "'self'"})
 
@@ -81,7 +81,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     socketio.init_app(
         app,
         cors_allowed_origins=app.config["SOCKET_ALLOWED_ORIGINS"],
-        max_http_buffer_size=max(5_000_000, 4 * ((app.config["MAX_STEGO_BYTES"] + 2) // 3) + 65536),
+        max_http_buffer_size=max(5_000_000, 4 * ((max(app.config["MAX_STEGO_BYTES"], app.config["MAX_AUDIO_STEGO_BYTES"]) + 2) // 3) + 65536),
     )
 
     # Register blueprints.
@@ -163,9 +163,8 @@ def _register_routes(app: Flask) -> None:
     @app.get("/stego/audio")
     @login_required
     def stego_audio():
-        """Show the audio placeholder without enabling uploads or sending."""
-        return render_template("stego_placeholder.html", transport="Audio",
-                               transport_icon="audio", file_accept="audio/*")
+        """Use the encrypted audio steganography composer and extractor."""
+        return render_template("audio_stego.html")
 
     @app.get("/stego/text")
     @login_required
