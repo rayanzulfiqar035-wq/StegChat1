@@ -7,10 +7,15 @@ import {
 import { loadImage, usage } from "./stego.js";
 import { getIdentity, saveIdentity, getContact, saveContact, hasSeenSignature, markSignatureSeen } from "./keystore.js";
 import { createPhonebook } from "./phonebook.js";
+// TEXT-STEGO HOOK: optional composer and post-decryption extraction.
+import { createTextStegoComposer } from "./text_stego_chat.js";
+import { extractText, assertEnvelopeSize } from "./text_stego.js";
 
 if (typeof io !== "function") throw new Error("Socket.IO client not loaded");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const element = (id) => document.getElementById(id);
+// TEXT-STEGO HOOK: mount before retaining the message control reference.
+const textStego = createTextStegoComposer(() => updateSendButton());
 const currentUsername = element("current-username").textContent.trim().toLowerCase();
 const recipientInput = element("recipient-input");
 const messageInput = element("message-input");
@@ -213,7 +218,9 @@ function updateSendButton() {
     || (requiresCover && !selectedCover)
     || coverLoading || coverTooLarge || (coverInput.files.length > 0 && !selectedCover)
     || !currentRecipientKeyData || currentRecipientKeyData.username !== selectedRecipient()
-    || changedContacts.has(selectedRecipient());
+    || changedContacts.has(selectedRecipient())
+    // TEXT-STEGO HOOK: invalid cover/secret never enables sending.
+    || (textStego && !textStego.valid());
 }
 function showAlert(title, message, actions = []) {
   element("alert-title").textContent = title;
@@ -238,7 +245,7 @@ function hideAlert() {
   element("security-alert").classList.add("is-hidden");
   element("alert-actions").replaceChildren();
 }
-function appendMessage(sender, text, isSelf = false, kind = "text") {
+function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null) {
   const item = document.createElement("div");
   item.className = `message-item message-item--${isSelf ? "outgoing" : "incoming"}`;
   item.dataset.kind = kind;
@@ -259,6 +266,15 @@ function appendMessage(sender, text, isSelf = false, kind = "text") {
   // SECURITY: user-supplied text is never parsed as markup.
   body.textContent = text;
   item.append(header, body);
+  // TEXT-STEGO HOOK: recovered plaintext exists only in the rendered DOM.
+  if (hiddenSecret !== null) {
+    const label = document.createElement("strong");
+    label.textContent = "Hidden secret";
+    const secret = document.createElement("div");
+    secret.className = "message-body text-stego-secret";
+    secret.textContent = hiddenSecret;
+    item.append(label, secret);
+  }
   const messages = element("messages-list");
   messages.appendChild(item);
   messages.scrollTop = messages.scrollHeight;
@@ -493,7 +509,10 @@ async function handleIncoming(payload) {
     error.code = "decryption_failed";
     throw error;
   }
-  appendMessage(env.sender, text, false, env.kind);
+  // TEXT-STEGO HOOK: outer trust/signature/timestamp/replay/decrypt already passed.
+  const hidden = env.kind === "text" ? await extractText({ text, outerEnv: env,
+    ownEcdhPrivateKey: localIdentity.ecdhPrivateKey }) : null;
+  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null);
   await markSignatureSeen(hash);
   rejectedDeliveries.get(payload.id)?.remove();
   rejectedDeliveries.delete(payload.id);
@@ -537,6 +556,8 @@ element("chat-form").addEventListener("submit", async (event) => {
   sending = true;
   updateSendButton();
   try {
+    // TEXT-STEGO HOOK: snapshot both inputs before asynchronous contact lookup.
+    const hiddenDraft = textStego?.capture();
     clearTimeout(recipientTimer);
     // SECURITY: recheck the contact on each send to catch resets without typing.
     const keys = await checkContactKeys(recipient);
@@ -554,7 +575,10 @@ element("chat-form").addEventListener("submit", async (event) => {
     const params = { ownIdentity: identityKeyPairs(identity), recipientEcdhJwk: keys.ecdh_jwk,
       sender: currentUsername, recipient, text };
     const result = cover ? await encryptStego({ ...params, coverBlob: cover, maxStegoBytes }) : null;
-    const envelope = result ? result.envelope : await encryptText(params);
+    // TEXT-STEGO HOOK: inner encryption precedes the unchanged outer encryptText call.
+    const hidden = textStego ? await textStego.prepare(params, hiddenDraft) : null;
+    const envelope = result ? result.envelope : await encryptText(hidden ? { ...params, text: hidden.text } : params);
+    if (hidden) assertEnvelopeSize(envelope, Number(chatPanel.dataset.maxTextBytes));
     if (selectedRecipient() !== recipient || localIdentity !== identity
       || currentRecipientKeyData !== keys || changedContacts.has(recipient)
       || !phonebook.isAccepted(recipient) || attachment !== coverRequest) return;
@@ -576,8 +600,15 @@ element("chat-form").addEventListener("submit", async (event) => {
     if (cover && selectedCover === cover) removeCover();
     setStatus("Message sent", "success");
     if (messageInput.value === text) messageInput.value = "";
+    // TEXT-STEGO HOOK: clear the secret and refresh capacity after acceptance.
+    hidden?.clear();
     messageInput.focus();
   } catch (error) {
+    // TEXT-STEGO HOOK: only module validation messages reach the sender.
+    if (textStego && /^(Enter a non-empty|Secret is too large|This cover contains|Hidden message exceeds)/.test(error.message)) {
+      setStatus(error.message, "error");
+      return;
+    }
     setStatus(error.message === "image too large"
       ? `Stego PNG exceeds the ${(maxStegoBytes / 1048576).toFixed(2)} MiB image limit. Choose a smaller cover.`
       : "Could not confirm sending. Check the image and connection before retrying.", "error");
@@ -590,5 +621,7 @@ window.e2ee = { socket, selfTest: async (options = {}) => {
   return selfTest({ identity: identity ? identityKeyPairs(identity) : undefined, ...options });
 } };
 updateSendButton();
+// TEXT-STEGO HOOK: initialize the live counter after client state exists.
+textStego?.update();
 void phonebook.refresh();
 initIdentity();
