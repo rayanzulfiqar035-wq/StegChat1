@@ -170,9 +170,8 @@ def _register_routes(app: Flask) -> None:
     @app.get("/stego/text")
     @login_required
     def stego_text():
-        """Show the text placeholder without enabling uploads or sending."""
-        return render_template("stego_placeholder.html", transport="Text",
-                               transport_icon="text", file_accept="text/plain")
+        """Compose a hidden text payload through the existing encrypted chat path."""
+        return render_template("text_stego.html")
 
     if app.config["STEGO_LAB"]:
         @app.get("/stego-lab")
