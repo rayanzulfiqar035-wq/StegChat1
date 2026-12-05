@@ -19,7 +19,7 @@ def test_text_composer_requires_login_and_uses_existing_transport(app):
 def test_text_card_is_available_without_enabling_audio(app):
     page = login(app).get('/stego', base_url=BASE)
     assert 'Send with text' in page.text
-    assert 'Explore audio' in page.text
+    assert 'Send with audio' in page.text
 
 
 def test_real_crypto_frame_survives_offline_database_queue_and_ack(app):
