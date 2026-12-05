@@ -152,7 +152,9 @@ def _register_routes(app: Flask) -> None:
     @login_required
     def stego():
         """Choose the carrier for a steganographic message."""
-        return render_template("stego.html")
+        templates = set(app.jinja_env.list_templates())
+        return render_template("stego.html", audio_available="audio_stego.html" in templates,
+                               text_available="text_stego.html" in templates)
 
     @app.get("/stego/image")
     @login_required

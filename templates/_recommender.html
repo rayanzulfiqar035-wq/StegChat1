@@ -1,0 +1,26 @@
+<section class="panel" aria-labelledby="recommender-heading">
+  <h2 id="recommender-heading">Transport recommender</h2>
+  <p class="muted">Compare carrier compatibility using size estimates only. No secret message or file is uploaded. Estimates do not guarantee successful delivery.</p>
+  <form id="recommender-form" data-audio="{{ 'true' if audio_available else 'false' }}" data-text="{{ 'true' if text_available else 'false' }}" data-image-limit="{{ config.MAX_STEGO_BYTES }}" data-audio-limit="{{ config.get('MAX_AUDIO_STEGO_BYTES', 10485760) }}" data-text-limit="{{ config.MAX_TEXT_BYTES }}">
+    <div class="field"><label for="rec-bytes">Secret message UTF-8 bytes</label><input id="rec-bytes" name="bytes" type="number" min="1" max="6000" value="100" required></div>
+    <div class="field"><label for="rec-units">Secret message UTF-16 code units (ASCII: same as bytes)</label><input id="rec-units" name="units" type="number" min="1" max="2000" value="100" required></div>
+    <div class="field"><label for="rec-preferred">Preferred carrier</label><select id="rec-preferred" name="preferred"><option value="any">Any</option><option value="image">Image</option><option value="audio">Audio / voice</option><option value="text">Text</option></select></div>
+    <details><summary>PNG image details</summary>
+      <div class="field"><label for="rec-width">Width (pixels)</label><input id="rec-width" name="width" type="number" min="256" max="4096"></div>
+      <div class="field"><label for="rec-height">Height (pixels)</label><input id="rec-height" name="height" type="number" min="256" max="4096"></div>
+      <label><input name="opaque" type="checkbox"> Fully opaque PNG</label>
+    </details>
+    <details><summary>Audio / voice details</summary>
+      <div class="field"><label for="rec-samples">Total samples (all channels)</label><input id="rec-samples" name="samples" type="number" min="32"></div>
+      <div class="field"><label for="rec-file-bytes">WAV file size (bytes)</label><input id="rec-file-bytes" name="fileBytes" type="number" min="44"></div>
+      <label><input name="pcm16" type="checkbox"> 16-bit PCM WAV</label>
+    </details>
+    <details><summary>Text carrier details</summary>
+      <div class="field"><label for="rec-cover-units">Visible cover length (UTF-16 code units)</label><input id="rec-cover-units" name="coverUnits" type="number" min="1" max="2000"></div>
+      <label><input name="nonBlank" type="checkbox"> Cover is nonblank</label>
+      <label><input name="joiners" type="checkbox"> Cover contains zero-width joiner or non-joiner</label>
+    </details>
+    <button class="btn btn--primary" type="submit">Compare methods</button>
+  </form>
+  <div id="recommender-results" role="status" aria-live="polite"></div>
+</section>
