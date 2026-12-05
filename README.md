@@ -216,3 +216,20 @@ The browser encrypts the text before embedding it, using independent HKDF keys f
 See [Step 10 acceptance results](docs/STEP_10_stego_integration.checks.md).
 
 Tests for earlier steps explicitly disable rate counters when exercising large queues; `tests/test_step8.py` checks the actual enabled HTTP/socket limits. The browser suite keeps CSP and other headers active and verifies inline-script blocking in a temporary test-only page.
+
+### Transport recommender
+
+The Stego selection page includes a browser-only transport comparison form.
+Enter UTF-8 message bytes and UTF-16 code units, optionally describing PNG,
+PCM WAV and visible text covers. The selector checks format and estimated
+capacity, including framing overhead, then prefers a compatible available
+carrier (honouring the user's preferred carrier when possible). Encrypted
+chat is the fallback; unsupported video and document carriers are listed
+without claiming support. Audio and text are marked available only when
+their corresponding composer templates are present following integration
+of the transport branches. No uploads, plaintext, carrier metadata requests,
+or persistent records are introduced by the recommender.
+
+The estimates do not replace the actual encoder's validation, upload limits,
+or encryption checks. Run its unit tests with
+`node --test tests/test_recommender.mjs`.
