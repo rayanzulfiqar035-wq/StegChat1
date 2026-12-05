@@ -1,0 +1,455 @@
+{
+  "vectors": [
+    {
+      "name": "png_valid_minimal",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "clean",
+      "expected_codes": []
+    },
+    {
+      "name": "png_valid_allowed_ancillary",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAAXNSR0IArs4c6QAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAxJREFUeJxjYGBgAAAABAAB9hc4VQAAAABJRU5ErkJggg==",
+      "expected_verdict": "clean",
+      "expected_codes": []
+    },
+    {
+      "name": "png_bad_signature",
+      "kind": "png",
+      "data_b64": "Tk9UQVBORwAAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_signature"
+      ]
+    },
+    {
+      "name": "png_empty",
+      "kind": "png",
+      "data_b64": "",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_signature"
+      ]
+    },
+    {
+      "name": "png_one_byte",
+      "kind": "png",
+      "data_b64": "iQ==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_signature"
+      ]
+    },
+    {
+      "name": "png_truncated_mid_chunk",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_truncated"
+      ]
+    },
+    {
+      "name": "png_truncated_missing_iend",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhV",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_truncated"
+      ]
+    },
+    {
+      "name": "png_truncated_huge_length",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1Pe/////0lEQVQAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_truncated"
+      ]
+    },
+    {
+      "name": "png_bad_ihdr_not_first",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAABc1JHQgCuzhzpAAAADUlIRFIAAAABAAAAAQgCAAAAkHdT3gAAAAxJREFUeJxjYGBgAAAABAAB9hc4VQAAAABJRU5ErkJggg==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_ihdr"
+      ]
+    },
+    {
+      "name": "png_bad_ihdr_wrong_length",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAAMSUhEUgAAAAEAAAABCAIAAMckPykAAAAMSURBVHicY2BgYAAAAAQAAfYXOFUAAAAASUVORK5CYII=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_ihdr"
+      ]
+    },
+    {
+      "name": "png_bad_ihdr_bad_color_depth",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABBAIAAABVh77fAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_ihdr"
+      ]
+    },
+    {
+      "name": "png_bad_ihdr_interlaced",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAAHncGNIAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_ihdr"
+      ]
+    },
+    {
+      "name": "png_bad_crc_flipped_byte",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FziqAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_bad_crc"
+      ]
+    },
+    {
+      "name": "png_chunk_not_allowed_text",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADXRFWHRDb21tZW50AGhlbGxv5v+uJAAAAAxJREFUeJxjYGBgAAAABAAB9hc4VQAAAABJRU5ErkJggg==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_chunk_not_allowed"
+      ]
+    },
+    {
+      "name": "png_chunk_not_allowed_exif",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACGVYSWZNTQAqAAAACFZhSUAAAAAMSURBVHicY2BgYAAAAAQAAfYXOFUAAAAASUVORK5CYII=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_chunk_not_allowed"
+      ]
+    },
+    {
+      "name": "png_animated_actl",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACGFjVEwAAAACAAAAAPONk3AAAAAMSURBVHicY2BgYAAAAAQAAfYXOFUAAAAASUVORK5CYII=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_animated"
+      ]
+    },
+    {
+      "name": "png_chunk_order_split_idat",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAACXBIWXMAAAsTAAALEwEAmpwYAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_chunk_order"
+      ]
+    },
+    {
+      "name": "png_chunk_order_plte_after_idat",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAA1BMVEUAAACnej3aAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_chunk_order"
+      ]
+    },
+    {
+      "name": "png_chunk_order_chunk_after_iend",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCCAAAACXBIWXMAAAsTAAALEwEAmpwY",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_chunk_order"
+      ]
+    },
+    {
+      "name": "png_missing_idat",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_missing_idat"
+      ]
+    },
+    {
+      "name": "png_trailing_data_100",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_trailing_data"
+      ]
+    },
+    {
+      "name": "png_trailing_data_zip",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCCUEsDBBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_trailing_data"
+      ]
+    },
+    {
+      "name": "png_dimensions_width_5000",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAE4gAAAABCAIAAAC9c9PfAAAAJklEQVR4nO3BgQAAAADDoPlTH+ECVQEAAAAAAAAAAAAAAAAAQN8AOpkAAQDC4YkAAAAASUVORK5CYII=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_dimensions"
+      ]
+    },
+    {
+      "name": "png_dimensions_zero",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAAAAAAAABCAIAAAB/tTjgAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_dimensions"
+      ]
+    },
+    {
+      "name": "png_dimensions_bomb_raw_size",
+      "kind": "png",
+      "data_b64": "iVBORw0KGgoAAAANSUhEUgAAEAAAABAAEAYAAACiM/hUAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "png_dimensions"
+      ]
+    },
+    {
+      "name": "wav_valid_mono",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "clean",
+      "expected_codes": []
+    },
+    {
+      "name": "wav_valid_stereo",
+      "kind": "wav",
+      "data_b64": "UklGRrQBAABXQVZFZm10IBAAAAABAAIAgLsAAADuAgAEABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "clean",
+      "expected_codes": []
+    },
+    {
+      "name": "wav_bad_header_not_riff",
+      "kind": "wav",
+      "data_b64": "Tk9UUjgAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YRQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_header"
+      ]
+    },
+    {
+      "name": "wav_bad_header_not_wave",
+      "kind": "wav",
+      "data_b64": "UklGRjgAAABPR0dTZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YRQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_header"
+      ]
+    },
+    {
+      "name": "wav_bad_header_too_short",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_header"
+      ]
+    },
+    {
+      "name": "wav_empty",
+      "kind": "wav",
+      "data_b64": "",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_header"
+      ]
+    },
+    {
+      "name": "wav_one_byte",
+      "kind": "wav",
+      "data_b64": "Ug==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_header"
+      ]
+    },
+    {
+      "name": "wav_riff_size_off_by_one",
+      "kind": "wav",
+      "data_b64": "UklGRu0AAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_riff_size"
+      ]
+    },
+    {
+      "name": "wav_chunk_not_allowed_list_before_data",
+      "kind": "wav",
+      "data_b64": "UklGRvwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAATElTVAgAAABJTkZPAAAAAGRhdGHIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_chunk_not_allowed"
+      ]
+    },
+    {
+      "name": "wav_chunk_not_allowed_list_after_data",
+      "kind": "wav",
+      "data_b64": "UklGRvwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAExJU1QIAAAASU5GTwAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_chunk_not_allowed"
+      ]
+    },
+    {
+      "name": "wav_chunk_order_data_before_fmt",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGZtdCAQAAAAAQABAESsAACIWAEAAgAQAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_chunk_order"
+      ]
+    },
+    {
+      "name": "wav_bad_fmt_size_18",
+      "kind": "wav",
+      "data_b64": "UklGRu4AAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_fmt"
+      ]
+    },
+    {
+      "name": "wav_bad_fmt_channels_3",
+      "kind": "wav",
+      "data_b64": "UklGRnwCAABXQVZFZm10IBAAAAABAAMARKwAAJgJBAAGABAAZGF0YVgCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_fmt"
+      ]
+    },
+    {
+      "name": "wav_bad_fmt_inconsistent_block_align",
+      "kind": "wav",
+      "data_b64": "UklGRrQBAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQAEABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_bad_fmt"
+      ]
+    },
+    {
+      "name": "wav_not_pcm16_8bit",
+      "kind": "wav",
+      "data_b64": "UklGRogAAABXQVZFZm10IBAAAAABAAEARKwAAESsAAABAAgAZGF0YWQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_not_pcm16"
+      ]
+    },
+    {
+      "name": "wav_not_pcm16_24bit",
+      "kind": "wav",
+      "data_b64": "UklGRlABAABXQVZFZm10IBAAAAABAAEARKwAAMwEAgADABgAZGF0YSwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_not_pcm16"
+      ]
+    },
+    {
+      "name": "wav_not_pcm16_float",
+      "kind": "wav",
+      "data_b64": "UklGRrQBAABXQVZFZm10IBAAAAADAAEARKwAABCxAgAEACAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_not_pcm16"
+      ]
+    },
+    {
+      "name": "wav_not_pcm16_compressed",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAACAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_not_pcm16"
+      ]
+    },
+    {
+      "name": "wav_not_pcm16_extensible",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAD+/wEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_not_pcm16"
+      ]
+    },
+    {
+      "name": "wav_sample_rate_1",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAABAAEAAQAAAAIAAAACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_sample_rate"
+      ]
+    },
+    {
+      "name": "wav_sample_rate_too_high",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAABAAEAANwFAAC4CwACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_sample_rate"
+      ]
+    },
+    {
+      "name": "wav_data_size_odd",
+      "kind": "wav",
+      "data_b64": "UklGRicAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQMAAAAAAQI=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_data_size"
+      ]
+    },
+    {
+      "name": "wav_data_size_zero",
+      "kind": "wav",
+      "data_b64": "UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_data_size"
+      ]
+    },
+    {
+      "name": "wav_data_size_not_block_align_multiple",
+      "kind": "wav",
+      "data_b64": "UklGRiYAAABXQVZFZm10IBAAAAABAAIARKwAABCxAgAEABAAZGF0YQIAAAAAAA==",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_data_size"
+      ]
+    },
+    {
+      "name": "wav_trailing_data_100",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_trailing_data"
+      ]
+    },
+    {
+      "name": "wav_trailing_data_exe",
+      "kind": "wav",
+      "data_b64": "UklGRuwAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YcgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE1akAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "expected_verdict": "blocked",
+      "expected_codes": [
+        "wav_trailing_data"
+      ]
+    }
+  ]
+}

@@ -91,6 +91,10 @@ class Config:
     MAX_STEGO_BYTES = _env_int("MAX_STEGO_BYTES", 3145728)
     MAX_AUDIO_STEGO_BYTES = _env_int("MAX_AUDIO_STEGO_BYTES", 10485760)
     MAX_PENDING_PER_PAIR = _env_int("MAX_PENDING_PER_PAIR", 100)
+    # SECURITY: strict bounds on image dimensions and total pixels prevent
+    # decompression-bomb resource exhaustion without inflating pixel data.
+    SCAN_MAX_IMAGE_DIM = _env_int("SCAN_MAX_IMAGE_DIM", 4096)
+    SCAN_MAX_IMAGE_PIXELS = _env_int("SCAN_MAX_IMAGE_PIXELS", 16777216)
 
     SESSION_MINUTES = _env_int("SESSION_MINUTES", 30)
     PERMANENT_SESSION_LIFETIME = timedelta(minutes=SESSION_MINUTES)
