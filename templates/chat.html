@@ -7,7 +7,7 @@
   <div><span class="eyebrow">{{ 'IMAGE STEGANOGRAPHY' if stego_mode else 'YOUR PRIVATE SPACE' }}</span><h1>{{ 'A message beneath the pixels' if stego_mode else 'Your conversations' }}<span class="brand-dot">.</span></h1><p class="muted">{{ 'Choose a PNG, write your message, and send it securely.' if stego_mode else 'Good conversations deserve a little privacy.' }}</p></div>
   <span class="privacy-pill">{{ icon('shield') }} End-to-end encrypted</span>
 </header>
-<section class="panel chat-panel{% if stego_mode %} image-composer{% endif %}" data-max-stego-bytes="{{ config.MAX_STEGO_BYTES }}" data-require-cover="{{ 'true' if stego_mode else 'false' }}">
+<section class="panel chat-panel{% if stego_mode %} image-composer{% endif %}" data-max-text-bytes="{{ config.MAX_TEXT_BYTES }}" data-max-stego-bytes="{{ config.MAX_STEGO_BYTES }}" data-require-cover="{{ 'true' if stego_mode else 'false' }}">
   <div class="chat-header">
     <div class="user-meta">
       <div><span class="muted">Logged in as </span><strong id="current-username" class="username-label">{{ current_user.username }}</strong></div>

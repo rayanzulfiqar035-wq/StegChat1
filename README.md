@@ -77,7 +77,8 @@ is complete.
   **Stego**. The sidebar remembers only its layout preference. On small screens
   it starts collapsed; Escape closes the expanded drawer.
 - **Send with stego** opens the transport selector. **Image** opens the darker
-  PNG composer; **Audio** and **Text** open clearly marked, disabled previews.
+  PNG composer; **Text** opens the zero-width cover/secret composer, and
+  **Audio** opens a clearly marked, disabled preview.
   A valid PNG is required to send from the image composer. Normal Chat continues
   to send encrypted text. The image composer also displays incoming messages
   using the existing verification, decryption and acknowledgment behavior.
@@ -216,3 +217,24 @@ The browser encrypts the text before embedding it, using independent HKDF keys f
 See [Step 10 acceptance results](docs/STEP_10_stego_integration.checks.md).
 
 Tests for earlier steps explicitly disable rate counters when exercising large queues; `tests/test_step8.py` checks the actual enabled HTTP/socket limits. The browser suite keeps CSP and other headers active and verifies inline-script blocking in a temporary test-only page.
+
+## Hidden secrets in text covers
+
+Choose **Send with stego → Text**, select an approved contact, and enter a cover
+and secret. The live UTF-8 byte counter reflects the existing 2,000-character
+message limit; a 40-character cover permits 141 secret bytes. Covers containing
+U+200C/U+200D (including joined emoji) are rejected without altering them.
+The recipient's normal Chat page automatically shows the cover and a labelled
+hidden secret after verification and decryption. Both layers use the existing
+per-message encryption; the cover is encrypted in transport too.
+
+See [Text steganography](docs/TEXT_STEGANOGRAPHY.md) for framing, public functions,
+integration hooks, design decisions and merge guidance. Run the new core tests
+alongside the existing Node checks with:
+
+```sh
+node --test tests/test_stego.mjs tests/test_text_stego.mjs
+```
+
+The full `python -m pytest -q` suite includes route and offline relay coverage;
+the real Web Crypto relay check requires Node 22+ and skips if Node is absent.

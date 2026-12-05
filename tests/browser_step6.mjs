@@ -311,6 +311,41 @@ try {
   check("new message has distinct eph and IV", first.eph !== second.eph && first.iv !== second.iv);
   const frames = alice.frames.filter((frame) => frame.includes('"send_message"'));
   check("WSS frames contain only ciphertext envelopes, never message text", frames.length >= 2 && frames.every((frame) => !frame.includes(text) && !frame.includes("fresh ephemeral key test")) && Object.keys(first).sort().join(",") === "ct,eph,iv,kind,recipient,sender,sig,ts,v");
+  // Text stego reuses the signed outer text envelope and the normal receiver.
+  await navigate(alice, '/stego/text'); await wait(alice, identityReady);
+  await evaluate(alice, `{
+    const emit=e2ee.socket.emit;
+    e2ee.socket.emit=function(event,...args){if(event==='send_message')window.__lastEnvelope=args[0];return emit.call(this,event,...args);};
+    document.getElementById('message-input').value='x'.repeat(40);
+    document.getElementById('text-stego-secret').value='A'.repeat(141);
+    document.getElementById('text-stego-secret').dispatchEvent(new Event('input'));
+  }`);
+  await select(alice,'bob');
+  check('text composer shows exact remaining byte capacity at the boundary',await evaluate(alice,
+    "document.getElementById('text-stego-capacity').textContent==='0 UTF-8 bytes remaining (141 of 141 used).' && !document.getElementById('send-btn').disabled"));
+  await evaluate(alice,"document.getElementById('text-stego-secret').value+='A';document.getElementById('text-stego-secret').dispatchEvent(new Event('input'))");
+  check('oversized secret disables sending and explains capacity',await evaluate(alice,
+    "document.getElementById('send-btn').disabled && document.getElementById('text-stego-error').textContent.includes('too large')"));
+  await evaluate(alice,"document.getElementById('message-input').value='👩‍💻 work';document.getElementById('message-input').dispatchEvent(new Event('input'))");
+  check('emoji cover conflict uses the exact required message',await evaluate(alice,
+    "document.getElementById('send-btn').disabled && document.getElementById('text-stego-error').textContent==='This cover contains special emoji characters that conflict with hidden data. Please use a different cover.'"));
+  await evaluate(alice,"document.getElementById('message-input').value='See you tomorrow';document.getElementById('text-stego-secret').value='<script>hidden ✓</script>';document.getElementById('text-stego-secret').dispatchEvent(new Event('input'))");
+  const hiddenEnvelope=await send(alice,'See you tomorrow');
+  await wait(bob,"Array.from(document.querySelectorAll('.text-stego-secret')).some(n=>n.textContent==='<script>hidden ✓</script>')");
+  check('normal Chat automatically renders cover and labelled secret as harmless text',await evaluate(bob,
+    "Array.from(document.querySelectorAll('.message-item--incoming')).some(n=>n.querySelector('.text-stego-secret')?.textContent==='<script>hidden ✓</script>' && n.querySelector('.text-stego-secret').children.length===0 && n.querySelector('strong')?.textContent==='Hidden secret' && n.querySelector('.message-body').textContent==='See you tomorrow')"));
+  check('text stego uses the unchanged outer envelope without transmitting plaintext',hiddenEnvelope.kind==='text'
+    && Object.keys(hiddenEnvelope).sort().join(',')==='ct,eph,iv,kind,recipient,sender,sig,ts,v'
+    && !JSON.stringify(hiddenEnvelope).includes('See you tomorrow') && !JSON.stringify(hiddenEnvelope).includes('hidden ✓'));
+  check('accepted text stego clears plaintext secret from the composer',await evaluate(alice,"document.getElementById('text-stego-secret').value===''") );
+  await captureUi('text-stego-desktop',alice);
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true},alice.id);
+  check('text composer fits a mobile viewport',await evaluate(alice,"document.documentElement.scrollWidth<=window.innerWidth"));
+  await captureUi('text-stego-mobile',alice);
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false},alice.id);
+  await navigate(alice,'/chat'); await wait(alice,identityReady);
+  await evaluate(alice,`{const emit=e2ee.socket.emit;e2ee.socket.emit=function(event,...args){if(event==='send_message')window.__lastEnvelope=args[0];return emit.call(this,event,...args);};}`);
+  await select(alice,'bob');
   const incomingCount = await evaluate(bob, "document.querySelectorAll('.message-item--incoming').length");
   async function emit(page, envelope) {
     return evaluate(page, `new Promise(resolve=>e2ee.socket.timeout(5000).emit('send_message',${JSON.stringify(envelope)},(error,result)=>resolve(error?{ok:false}:result)))`);
@@ -476,7 +511,7 @@ try {
   check('stego button offers exactly image, audio and text transports', await evaluate(alice,
     "Array.from(document.querySelectorAll('.transport-card')).map(a=>a.getAttribute('href')).join(',')==='/stego/image,/stego/audio,/stego/text'"));
   await captureUi('transport-desktop',alice);
-  for(const transport of ['audio','text']){
+  for(const transport of ['audio']){
     await navigate(alice,'/stego/'+transport);
     check(transport+' placeholder clearly disables processing and opens no chat socket',await evaluate(alice,
       "!!document.querySelector('fieldset[disabled]') && document.querySelector('.placeholder-panel').textContent.includes('Coming soon') && !window.e2ee"));
