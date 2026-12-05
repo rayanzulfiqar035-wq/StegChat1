@@ -23,5 +23,8 @@
   </div>
   <p class="transport-note">{{ icon('lock') }}<span>Image messages use the same end-to-end encryption as your chat.</span></p>
 </section>
+{% include "_recommender.html" %}
 <a class="back-link" href="{{ url_for('auth.chat_placeholder') }}">{{ icon('back') }} Back to chat</a>
 {% endblock %}
+
+{% block workspace_scripts %}<script type="module" src="{{ url_for('static', filename='js/recommender_ui.js') }}"></script>{% endblock %}
