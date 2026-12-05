@@ -41,5 +41,5 @@ def test_recommender_is_local_and_marks_unavailable_transports(app):
     assert page.status_code == 200
     assert 'id="recommender-form"' in page.text
     assert 'data-audio="false"' in page.text
-    assert 'data-text="false"' in page.text
+    assert 'data-text="true"' in page.text
     assert 'js/recommender_ui.js' in page.text
