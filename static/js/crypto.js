@@ -13,6 +13,7 @@
  */
 
 import { embed, extract } from "./stego.js";
+import { embedAudio, extractAudio } from "./audio_stego.js";
 
 const CURVE = "P-256";
 
@@ -358,6 +359,27 @@ export function stegoSigningBytes(env, pngSha256Hex) {
   );
 }
 
+/**
+ * Bytes covered by the signature for audio stego messages.
+ *
+ * @param {object} env
+ * @param {string} wavSha256Hex
+ * @returns {Uint8Array}
+ */
+export function audioStegoSigningBytes(env, wavSha256Hex) {
+  return utf8(
+    JSON.stringify([
+      `v${PROTOCOL_VERSION}`,
+      "audio_stego",
+      env.sender,
+      env.recipient,
+      env.ts,
+      env.eph,
+      wavSha256Hex,
+    ])
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Encrypt + sign
 // ---------------------------------------------------------------------------
@@ -446,6 +468,29 @@ export async function encryptStego({ ownIdentity, recipientEcdhJwk, sender, reci
     usedFraction: image.usedFraction, warning: image.warning, changedChannels: image.changedChannels };
 }
 
+export async function encryptAudioStego({ ownIdentity, recipientEcdhJwk, sender, recipient, text,
+  coverBuffer, maxAudioBytes = 10485760 }) {
+  const ephemeral = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: CURVE }, false, ["deriveBits"]);
+  const { aesKey, stegoKey } = await deriveStegoKeys(ephemeral.privateKey, await importPeerEcdh(recipientEcdhJwk));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const env = { v: 1, kind: "audio_stego", sender, recipient, ts: Date.now(),
+    eph: toB64(await exportRaw(ephemeral.publicKey)) };
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv,
+    tagLength: 128, additionalData: additionalData("audio_stego", sender, recipient, env.ts) }, aesKey, utf8(text)));
+  const payload = new Uint8Array(iv.length + ciphertext.length);
+  payload.set(iv); payload.set(ciphertext, iv.length);
+  let audio;
+  try { audio = await embedAudio(coverBuffer, payload, stegoKey); }
+  finally { stegoKey.fill(0); }
+  if (audio.wavBytes.byteLength > maxAudioBytes) throw new Error("audio too large");
+  const wav = audio.wavBytes;
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" },
+    ownIdentity.ecdsa.privateKey, audioStegoSigningBytes(env, await sha256Hex(wav)));
+  return { envelope: { ...env, audio: toB64(wav), sig: toB64(signature) },
+    usedFraction: audio.usedFraction, warning: audio.warning, changedSamples: audio.changedSamples };
+}
+
 // ---------------------------------------------------------------------------
 // Verify + decrypt
 // ---------------------------------------------------------------------------
@@ -466,8 +511,8 @@ export function assertMessageEnvelope(env) {
     throw new Error("invalid envelope");
   }
   if (env.v !== PROTOCOL_VERSION) throw new Error("unsupported version");
-  if (!["text", "stego"].includes(env.kind)) throw new Error("unsupported kind");
-  for (const field of ["sender", "recipient", "eph", "sig", ...(env.kind === "text" ? ["iv", "ct"] : ["img"])]) {
+  if (!["text", "stego", "audio_stego"].includes(env.kind)) throw new Error("unsupported kind");
+  for (const field of ["sender", "recipient", "eph", "sig", ...(env.kind === "text" ? ["iv", "ct"] : (env.kind === "stego" ? ["img"] : ["audio"]))]) {
     if (typeof env[field] !== "string" || env[field].length === 0) {
       throw new Error("invalid envelope");
     }
@@ -484,9 +529,14 @@ export function assertMessageEnvelope(env) {
   if (env.kind === "text") {
     if (fromB64(env.iv).length !== 12) throw new Error("invalid iv");
     if (fromB64(env.ct).length < 16) throw new Error("invalid ciphertext");
-  } else {
+  } else if (env.kind === "stego") {
     const png = fromB64(env.img);
     if (![137,80,78,71,13,10,26,10].every((b, i) => png[i] === b)) throw new Error("invalid PNG");
+  } else {
+    const wav = fromB64(env.audio);
+    if (wav.length < 44 || String.fromCharCode(...wav.subarray(0, 4)) !== "RIFF" || String.fromCharCode(...wav.subarray(8, 12)) !== "WAVE") {
+      throw new Error("invalid WAV");
+    }
   }
   if (fromB64(env.sig).length !== 64) throw new Error("invalid signature");
   return env;
@@ -512,10 +562,18 @@ export async function verifyTextSignature(env, senderEcdsaPub) {
 
 export async function verifyMessageSignature(env, senderEcdsaPub) {
   if (env.kind === "text") return verifyTextSignature(env, senderEcdsaPub);
-  // SECURITY: authenticate every PNG byte before Canvas decoding/extraction.
-  const hash = await sha256Hex(fromB64(env.img));
+  if (env.kind === "stego") {
+    // SECURITY: authenticate every PNG byte before Canvas decoding/extraction.
+    const hash = await sha256Hex(fromB64(env.img));
+    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, senderEcdsaPub,
+      fromB64(env.sig), stegoSigningBytes(env, hash));
+    if (!ok) throw new Error("bad signature");
+    return;
+  }
+  // Audio stego: authenticate every WAV byte before extraction.
+  const hash = await sha256Hex(fromB64(env.audio));
   const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, senderEcdsaPub,
-    fromB64(env.sig), stegoSigningBytes(env, hash));
+    fromB64(env.sig), audioStegoSigningBytes(env, hash));
   if (!ok) throw new Error("bad signature");
 }
 
@@ -579,6 +637,20 @@ export async function decryptStego({ ownEcdhPrivateKey, env }) {
     tagLength: 128, additionalData: additionalData("stego", env.sender, env.recipient, env.ts) },
     aesKey, payload.slice(12));
   return new TextDecoder("utf-8", { fatal: true }).decode(plaintext);
+}
+
+export async function decryptAudioStego({ ownEcdhPrivateKey, env }) {
+  const { aesKey, stegoKey } = await deriveStegoKeys(ownEcdhPrivateKey,
+    await importPeerEcdh(jwkFromRawB64(env.eph)));
+  const wavBytes = fromB64(env.audio);
+  let payload;
+  try { payload = await extractAudio(wavBytes, stegoKey); }
+  finally { stegoKey.fill(0); }
+  if (payload.length < 28) throw new Error("invalid encrypted payload");
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: payload.slice(0, 12),
+    tagLength: 128, additionalData: additionalData("audio_stego", env.sender, env.recipient, env.ts) },
+    aesKey, payload.slice(12));
+  return { plaintext: new TextDecoder("utf-8", { fatal: true }).decode(plaintext), wavBytes };
 }
 
 // ---------------------------------------------------------------------------

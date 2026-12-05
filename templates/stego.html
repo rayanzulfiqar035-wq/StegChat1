@@ -12,9 +12,9 @@
       <div class="transport-card-top"><span class="transport-icon">{{ icon('image') }}</span><span class="availability-badge">Ready to use</span></div>
       <h3>Image</h3><p>More than meets the eye. Hide your encrypted message inside a PNG.</p><span class="transport-card-action">Send with an image {{ icon('arrow') }}</span>
     </a>
-    <a class="transport-card" href="{{ url_for('stego_audio') }}">
-      <div class="transport-card-top"><span class="transport-icon">{{ icon('audio') }}</span><span class="availability-badge availability-badge--muted">Coming soon</span></div>
-      <h3>Audio</h3><p>A message between the sounds. An audio carrier for your words.</p><span class="transport-card-action">Explore audio {{ icon('arrow') }}</span>
+    <a class="transport-card transport-card--available" href="{{ url_for('stego_audio') }}">
+      <div class="transport-card-top"><span class="transport-icon">{{ icon('audio') }}</span><span class="availability-badge">Ready to use</span></div>
+      <h3>Audio</h3><p>A message between the sounds. Hide your encrypted message inside a 16-bit PCM WAV.</p><span class="transport-card-action">Send with audio {{ icon('arrow') }}</span>
     </a>
     <a class="transport-card transport-card--available" href="{{ url_for('stego_text') }}">
       <div class="transport-card-top"><span class="transport-icon">{{ icon('text') }}</span><span class="availability-badge">Ready to use</span></div>

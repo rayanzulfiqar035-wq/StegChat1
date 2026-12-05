@@ -1,8 +1,8 @@
 /** Encrypted text and PNG chat: browser-only keys and explicit contact trust. */
 import {
   generateIdentity, exportPublicJwk, fingerprint, fingerprintFromJwks,
-  encryptText, encryptStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
-  signatureHash, decryptText, decryptStego, importPeerEcdsa, selfTest, sha256Hex,
+  encryptText, encryptStego, encryptAudioStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
+  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, selfTest, sha256Hex,
 } from "./crypto.js";
 import { loadImage, usage } from "./stego.js";
 import { getIdentity, saveIdentity, getContact, saveContact, hasSeenSignature, markSignatureSeen } from "./keystore.js";
@@ -23,6 +23,7 @@ const sendButton = element("send-btn");
 const coverInput = element("cover-image");
 const chatPanel = document.querySelector(".chat-panel");
 const maxStegoBytes = Number(chatPanel.dataset.maxStegoBytes);
+const maxAudioBytes = Number(chatPanel.dataset.maxAudioBytes || 10485760);
 const requiresCover = chatPanel.dataset.requireCover === "true";
 const usedCovers = new Set();
 let selectedCover = null, coverSize = null, coverLoading = false, coverTooLarge = false;
@@ -245,7 +246,7 @@ function hideAlert() {
   element("security-alert").classList.add("is-hidden");
   element("alert-actions").replaceChildren();
 }
-function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null) {
+function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null, audioBlob = null) {
   const item = document.createElement("div");
   item.className = `message-item message-item--${isSelf ? "outgoing" : "incoming"}`;
   item.dataset.kind = kind;
@@ -259,6 +260,11 @@ function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret
     const label = document.createElement("span");
     label.className = "muted";
     label.textContent = "Hidden in PNG";
+    header.appendChild(label);
+  } else if (kind === "audio_stego") {
+    const label = document.createElement("span");
+    label.className = "muted";
+    label.textContent = "Hidden in Audio WAV";
     header.appendChild(label);
   }
   const body = document.createElement("div");
@@ -274,6 +280,25 @@ function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret
     secret.className = "message-body text-stego-secret";
     secret.textContent = hiddenSecret;
     item.append(label, secret);
+  }
+
+  if (kind === "audio_stego" && audioBlob) {
+    const mediaContainer = document.createElement("div");
+    mediaContainer.className = "message-media";
+
+    const audioEl = document.createElement("audio");
+    audioEl.controls = true;
+    const audioUrl = URL.createObjectURL(audioBlob);
+    audioEl.src = audioUrl;
+
+    const downloadLink = document.createElement("a");
+    downloadLink.className = "btn btn--ghost btn--small download-link";
+    downloadLink.href = audioUrl;
+    downloadLink.download = `stego_${Date.now()}.wav`;
+    downloadLink.textContent = "Download WAV";
+
+    mediaContainer.append(audioEl, downloadLink);
+    item.appendChild(mediaContainer);
   }
   const messages = element("messages-list");
   messages.appendChild(item);
@@ -482,6 +507,8 @@ async function handleIncoming(payload) {
   if (!Number.isSafeInteger(payload?.id) || payload.id <= 0) throw new Error("invalid delivery id");
   if (payload?.kind === "stego" && (typeof payload.img !== "string"
     || payload.img.length > 4 * Math.ceil(maxStegoBytes / 3))) throw new Error("image too large");
+  if (payload?.kind === "audio_stego" && (typeof payload.audio !== "string"
+    || payload.audio.length > 4 * Math.ceil(maxAudioBytes / 3))) throw new Error("audio too large");
   const env = assertMessageEnvelope(payload);
   if (env.recipient !== currentUsername) throw new Error("not for this user");
   if (!phonebook.isAccepted(env.sender)) await phonebook.refresh();
@@ -499,9 +526,17 @@ async function handleIncoming(payload) {
     setStatus("Duplicate skipped: replayed message");
     return;
   }
-  let text;
+  let text, audioBlob = null;
   try {
-    text = await (env.kind === "stego" ? decryptStego : decryptText)({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
+    if (env.kind === "stego") {
+      text = await decryptStego({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
+    } else if (env.kind === "audio_stego") {
+      const decrypted = await decryptAudioStego({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
+      text = decrypted.plaintext;
+      audioBlob = new Blob([decrypted.wavBytes], { type: "audio/wav" });
+    } else {
+      text = await decryptText({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
+    }
   } catch {
     // SECURITY: a verified signature does not imply our current key can decrypt
     // an older delivery. Retain the row; never reset keys or acknowledge it here.
@@ -512,7 +547,7 @@ async function handleIncoming(payload) {
   // TEXT-STEGO HOOK: outer trust/signature/timestamp/replay/decrypt already passed.
   const hidden = env.kind === "text" ? await extractText({ text, outerEnv: env,
     ownEcdhPrivateKey: localIdentity.ecdhPrivateKey }) : null;
-  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null);
+  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null, audioBlob);
   await markSignatureSeen(hash);
   rejectedDeliveries.get(payload.id)?.remove();
   rejectedDeliveries.delete(payload.id);

@@ -25,21 +25,20 @@ def test_new_workspace_pages_require_authentication(app, path):
     assert "unsafe-inline" not in signed_in.headers["Content-Security-Policy"]
 
 
-@pytest.mark.parametrize("path", ["/stego/audio"])
-def test_placeholders_have_no_upload_or_message_endpoint(app, path):
-    client = login(app)
-    response = client.get(path, base_url=BASE)
-    assert "Coming soon" in response.text and "<fieldset disabled" in response.text
-    assert "chat.js" not in response.text and "socket.io.min.js" not in response.text
-    result = client.post(path, base_url=BASE, headers={
-        "Referer": BASE + path, "X-CSRFToken": csrf(client)})
-    assert result.status_code == 405
-
-
-def test_recommender_is_local_and_marks_unavailable_transports(app):
+def test_recommender_is_local_and_marks_available_transports(app):
     page = login(app).get("/stego", base_url=BASE)
     assert page.status_code == 200
     assert 'id="recommender-form"' in page.text
-    assert 'data-audio="false"' in page.text
     assert 'data-text="true"' in page.text
     assert 'js/recommender_ui.js' in page.text
+
+
+def test_audio_stego_page_loads_and_protects_upload_endpoint(app):
+    client = login(app)
+    response = client.get("/stego/audio", base_url=BASE)
+    assert response.status_code == 200
+    assert "audio_chat.js" in response.text and "socket.io.min.js" in response.text
+    # State-changing POST to page directly is not allowed (all messaging is over WebSocket)
+    result = client.post("/stego/audio", base_url=BASE, headers={
+        "Referer": BASE + "/stego/audio", "X-CSRFToken": csrf(client)})
+    assert result.status_code == 405
