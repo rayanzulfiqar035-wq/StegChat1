@@ -25,7 +25,7 @@ def test_new_workspace_pages_require_authentication(app, path):
     assert "unsafe-inline" not in signed_in.headers["Content-Security-Policy"]
 
 
-@pytest.mark.parametrize("path", ["/stego/audio", "/stego/text"])
+@pytest.mark.parametrize("path", ["/stego/audio"])
 def test_placeholders_have_no_upload_or_message_endpoint(app, path):
     client = login(app)
     response = client.get(path, base_url=BASE)

@@ -1,0 +1,14 @@
+{% extends "chat.html" %}
+{% block title %}Text stego &mdash; StegChat{% endblock %}
+{% block workspace_content %}
+{{ super() }}
+<template id="text-stego-fields">
+  <div class="field">
+    <label for="text-stego-secret">Secret message</label>
+    <textarea id="text-stego-secret" class="message-input" rows="3" maxlength="2000" autocomplete="off" spellcheck="false" aria-describedby="text-stego-capacity text-stego-error"></textarea>
+    <span id="text-stego-capacity" class="field-hint" role="status" aria-live="polite"></span>
+    <span id="text-stego-error" class="field-error" role="status"></span>
+    <span class="field-hint">Your recipient sees the cover and a labelled recovered secret. Both travel encrypted. Joined emoji cannot be used in the cover.</span>
+  </div>
+</template>
+{% endblock %}

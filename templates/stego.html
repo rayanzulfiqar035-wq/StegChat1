@@ -16,9 +16,9 @@
       <div class="transport-card-top"><span class="transport-icon">{{ icon('audio') }}</span><span class="availability-badge availability-badge--muted">Coming soon</span></div>
       <h3>Audio</h3><p>A message between the sounds. An audio carrier for your words.</p><span class="transport-card-action">Explore audio {{ icon('arrow') }}</span>
     </a>
-    <a class="transport-card" href="{{ url_for('stego_text') }}">
-      <div class="transport-card-top"><span class="transport-icon">{{ icon('text') }}</span><span class="availability-badge availability-badge--muted">Coming soon</span></div>
-      <h3>Text</h3><p>A little meaning between the lines. A text carrier for your words.</p><span class="transport-card-action">Explore text {{ icon('arrow') }}</span>
+    <a class="transport-card transport-card--available" href="{{ url_for('stego_text') }}">
+      <div class="transport-card-top"><span class="transport-icon">{{ icon('text') }}</span><span class="availability-badge">Ready to use</span></div>
+      <h3>Text</h3><p>A little meaning between the lines. A text carrier for your words.</p><span class="transport-card-action">Send with text {{ icon('arrow') }}</span>
     </a>
   </div>
   <p class="transport-note">{{ icon('lock') }}<span>Image messages use the same end-to-end encryption as your chat.</span></p>
