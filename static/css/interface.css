@@ -1572,6 +1572,16 @@ input[type="file"]::file-selector-button {
   background: #FFFFFF;
 }
 
+.attach-preview-audio {
+  max-width: 260px;
+  width: 100%;
+}
+
+.message-audio {
+  width: 100%;
+  max-width: 340px;
+}
+
 .attach-preview-meta {
   display: flex;
   flex-direction: column;

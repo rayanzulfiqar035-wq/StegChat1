@@ -7,7 +7,7 @@
   <div><span class="eyebrow">{{ 'IMAGE STEGANOGRAPHY' if stego_mode else 'YOUR PRIVATE SPACE' }}</span><h1>{{ 'A message beneath the pixels' if stego_mode else 'Your conversations' }}<span class="brand-dot">.</span></h1><p class="muted">{{ 'Choose a PNG, write your message, and send it securely.' if stego_mode else 'Good conversations deserve a little privacy.' }}</p></div>
   <span class="privacy-pill">{{ icon('shield') }} End-to-end encrypted</span>
 </header>
-<section class="panel chat-panel{% if stego_mode %} image-composer{% endif %}" data-max-text-bytes="{{ config.MAX_TEXT_BYTES }}" data-max-stego-bytes="{{ config.MAX_STEGO_BYTES }}" data-max-attach-image-bytes="{{ config.MAX_ATTACH_IMAGE_BYTES }}" data-scan-max-image-dim="{{ config.SCAN_MAX_IMAGE_DIM }}" data-scan-max-image-pixels="{{ config.SCAN_MAX_IMAGE_PIXELS }}" data-require-cover="{{ 'true' if stego_mode else 'false' }}">
+<section class="panel chat-panel{% if stego_mode %} image-composer{% endif %}" data-max-text-bytes="{{ config.MAX_TEXT_BYTES }}" data-max-stego-bytes="{{ config.MAX_STEGO_BYTES }}" data-max-attach-image-bytes="{{ config.MAX_ATTACH_IMAGE_BYTES }}" data-max-attach-audio-bytes="{{ config.MAX_ATTACH_AUDIO_BYTES }}" data-scan-max-image-dim="{{ config.SCAN_MAX_IMAGE_DIM }}" data-scan-max-image-pixels="{{ config.SCAN_MAX_IMAGE_PIXELS }}" data-require-cover="{{ 'true' if stego_mode else 'false' }}">
   <div class="chat-header">
     <div class="user-meta">
       <div><span class="muted">Logged in as </span><strong id="current-username" class="username-label">{{ current_user.username }}</strong></div>
@@ -36,12 +36,13 @@
   </div>
   {% if not stego_mode %}
   <div id="attach-preview" class="attach-preview is-hidden" aria-live="polite">
-    <img id="attach-preview-img" class="attach-preview-img" alt="Cleaned image preview">
+    <img id="attach-preview-img" class="attach-preview-img is-hidden" alt="Cleaned image preview">
+    <audio id="attach-preview-audio" class="attach-preview-audio is-hidden" controls preload="metadata"></audio>
     <div class="attach-preview-meta">
-      <strong class="attach-preview-title">Cleaned image ready to send</strong>
+      <strong id="attach-preview-title" class="attach-preview-title">Cleaned attachment ready to send</strong>
       <span id="attach-preview-info" class="field-hint"></span>
       <div class="attach-preview-actions">
-        <button type="button" id="attach-send-btn" class="btn btn--primary btn--small" disabled>{{ icon('lock') }} Send image</button>
+        <button type="button" id="attach-send-btn" class="btn btn--primary btn--small" disabled>{{ icon('lock') }} <span id="attach-send-label">Send attachment</span></button>
         <button type="button" id="attach-remove-btn" class="btn btn--ghost btn--small">Remove</button>
       </div>
     </div>
@@ -49,7 +50,7 @@
   {% endif %}
   <form id="chat-form" class="chat-form{% if stego_mode %} image-message-form{% endif %}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {% if stego_mode %}<label for="message-input">Your message</label><textarea id="message-input" class="message-input" rows="5" placeholder="What would you like to keep between you?" maxlength="2000" autocomplete="off" required></textarea><span class="field-hint">Up to 2,000 characters. Encrypted before being hidden in the image.</span>{% else %}<input type="file" id="attach-image-input" class="is-hidden" accept="image/png,image/jpeg"><button type="button" id="attach-image-btn" class="btn btn--ghost attach-btn" title="Attach PNG or JPEG image" aria-label="Attach image">{{ icon('paperclip') }}</button><label class="visually-hidden" for="message-input">Your message</label><input type="text" id="message-input" class="message-input" placeholder="Write a message…" maxlength="2000" autocomplete="off" required>{% endif %}
+    {% if stego_mode %}<label for="message-input">Your message</label><textarea id="message-input" class="message-input" rows="5" placeholder="What would you like to keep between you?" maxlength="2000" autocomplete="off" required></textarea><span class="field-hint">Up to 2,000 characters. Encrypted before being hidden in the image.</span>{% else %}<input type="file" id="attach-image-input" class="is-hidden" accept="image/png,image/jpeg"><button type="button" id="attach-image-btn" class="btn btn--ghost attach-btn" title="Attach PNG or JPEG image" aria-label="Attach image">{{ icon('paperclip') }}</button><input type="file" id="attach-audio-input" class="is-hidden" accept="audio/*"><button type="button" id="attach-audio-btn" class="btn btn--ghost attach-btn" title="Attach audio clip" aria-label="Attach audio">{{ icon('audio') }}</button><label class="visually-hidden" for="message-input">Your message</label><input type="text" id="message-input" class="message-input" placeholder="Write a message…" maxlength="2000" autocomplete="off" required>{% endif %}
     <button type="submit" id="send-btn" class="btn btn--primary" disabled>{{ icon('lock' if stego_mode else 'arrow') }} {{ 'Encrypt & send image' if stego_mode else 'Send' }}</button>
   </form>
   <div id="chat-status" class="chat-status" role="status" aria-live="polite"></div>
