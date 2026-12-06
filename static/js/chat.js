@@ -1,9 +1,13 @@
 /** Encrypted text and PNG chat: browser-only keys and explicit contact trust. */
 import {
   generateIdentity, exportPublicJwk, fingerprint, fingerprintFromJwks,
-  encryptText, encryptStego, encryptAudioStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
-  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, selfTest, sha256Hex, fromB64,
+  encryptText, encryptPayload, encryptStego, encryptAudioStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
+  signatureHash, decryptText, decryptBytes, decryptStego, decryptAudioStego, importPeerEcdsa, selfTest, sha256Hex, fromB64,
 } from "./crypto.js";
+// ATTACH HOOK: image attachment sender/receiver pipelines and DOM helpers.
+import {
+  createImageAttachmentComposer, validateReceivedAttachment, createAttachmentMediaElement,
+} from "./attachments.js";
 import { loadImage, usage } from "./stego.js";
 import { getIdentity, saveIdentity, getContact, saveContact, hasSeenSignature, markSignatureSeen } from "./keystore.js";
 import { createPhonebook } from "./phonebook.js";
@@ -26,6 +30,8 @@ let textScanCodes = [];
 const scanConfirm = createSendConfirmation(() => updateSendButton());
 // TEXT-STEGO HOOK: mount before retaining the message control reference.
 const textStego = createTextStegoComposer(() => syncComposerScan({ resetText: true }));
+// ATTACH HOOK: initialized after recipient/send helpers exist.
+let imageComposer = null;
 const currentUsername = element("current-username").textContent.trim().toLowerCase();
 const recipientInput = element("recipient-input");
 const messageInput = element("message-input");
@@ -35,6 +41,9 @@ const chatPanel = document.querySelector(".chat-panel");
 element("chat-status").before(scanConfirm.element);
 const maxStegoBytes = Number(chatPanel.dataset.maxStegoBytes);
 const maxAudioBytes = Number(chatPanel.dataset.maxAudioBytes || 10485760);
+const maxAttachImageBytes = Number(chatPanel.dataset.maxAttachImageBytes || 3145728);
+const scanMaxImageDim = Number(chatPanel.dataset.scanMaxImageDim || 4096);
+const scanMaxImagePixels = Number(chatPanel.dataset.scanMaxImagePixels || 16777216);
 const requiresCover = chatPanel.dataset.requireCover === "true";
 const usedCovers = new Set();
 let selectedCover = null, coverSize = null, coverLoading = false, coverTooLarge = false;
@@ -265,17 +274,25 @@ function setStatus(text, type = "info") {
   element("chat-status").textContent = text;
   element("chat-status").className = `chat-status chat-status--${type}`;
 }
+function canSendToCurrentRecipient() {
+  return Boolean(
+    localIdentity && socket.connected && !checkingContact && !sending
+    && phonebook.isAccepted(selectedRecipient())
+    && currentRecipientKeyData && currentRecipientKeyData.username === selectedRecipient()
+    && !changedContacts.has(selectedRecipient())
+  );
+}
 function updateSendButton() {
-  sendButton.disabled = !localIdentity || !socket.connected || checkingContact || sending
-    || !phonebook.isAccepted(selectedRecipient())
+  const ready = canSendToCurrentRecipient();
+  sendButton.disabled = !ready
     || (requiresCover && !selectedCover)
     || coverLoading || coverTooLarge || coverBlocked || (coverInput.files.length > 0 && !selectedCover)
-    || !currentRecipientKeyData || currentRecipientKeyData.username !== selectedRecipient()
-    || changedContacts.has(selectedRecipient())
     // SCAN HOOK: unconfirmed suspicious warnings keep Send disabled.
     || !scanConfirm.confirmed()
     // TEXT-STEGO HOOK: invalid cover/secret never enables sending.
     || (textStego && !textStego.valid());
+  // ATTACH HOOK: keep attachment Send button aligned with recipient/connection state.
+  imageComposer?.syncReady(ready);
 }
 function showAlert(title, message, actions = []) {
   element("alert-title").textContent = title;
@@ -300,7 +317,7 @@ function hideAlert() {
   element("security-alert").classList.add("is-hidden");
   element("alert-actions").replaceChildren();
 }
-function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null, audioBlob = null, scanWarnings = []) {
+function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null, audioBlob = null, scanWarnings = [], attachment = null) {
   const item = document.createElement("div");
   item.className = `message-item message-item--${isSelf ? "outgoing" : "incoming"}`;
   item.dataset.kind = kind;
@@ -320,17 +337,24 @@ function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret
     label.className = "muted";
     label.textContent = "Hidden in Audio WAV";
     header.appendChild(label);
+  } else if (kind === "attach_image") {
+    const label = document.createElement("span");
+    label.className = "muted";
+    label.textContent = "Image attachment";
+    header.appendChild(label);
   }
   item.appendChild(header);
   // SCAN HOOK: show warning banner for suspicious text indicators; never auto-link or apply bidi controls.
   if (scanWarnings.length > 0) {
     item.appendChild(createScanBanner(scanWarnings));
   }
-  const body = document.createElement("div");
-  body.className = "message-body";
-  // SECURITY: user-supplied text is never parsed as markup and bidi controls are made visible.
-  body.textContent = formatBidiText(text);
-  item.appendChild(body);
+  if (text && text.length > 0) {
+    const body = document.createElement("div");
+    body.className = "message-body";
+    // SECURITY: user-supplied text is never parsed as markup and bidi controls are made visible.
+    body.textContent = formatBidiText(text);
+    item.appendChild(body);
+  }
   // TEXT-STEGO HOOK: recovered plaintext exists only in the rendered DOM.
   if (hiddenSecret !== null) {
     const label = document.createElement("strong");
@@ -339,6 +363,17 @@ function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret
     secret.className = "message-body text-stego-secret";
     secret.textContent = formatBidiText(hiddenSecret);
     item.append(label, secret);
+  }
+
+  // ATTACH HOOK: render verified image attachment via DOM APIs only.
+  if (kind === "attach_image" && attachment?.blob) {
+    const { element: mediaEl } = createAttachmentMediaElement({
+      blob: attachment.blob,
+      mime: attachment.mime,
+      ts: attachment.ts,
+      onRemove: () => item.remove(),
+    });
+    item.appendChild(mediaEl);
   }
 
   if (kind === "audio_stego" && audioBlob) {
@@ -568,6 +603,8 @@ async function handleIncoming(payload) {
     || payload.img.length > 4 * Math.ceil(maxStegoBytes / 3))) throw new Error("image too large");
   if (payload?.kind === "audio_stego" && (typeof payload.audio !== "string"
     || payload.audio.length > 4 * Math.ceil(maxAudioBytes / 3))) throw new Error("audio too large");
+  if (payload?.kind === "attach_image" && (typeof payload.ct !== "string"
+    || payload.ct.length > 4 * Math.ceil((maxAttachImageBytes + 16) / 3))) throw new Error("attachment too large");
   const env = assertMessageEnvelope(payload);
   if (env.recipient !== currentUsername) throw new Error("not for this user");
   if (!phonebook.isAccepted(env.sender)) await phonebook.refresh();
@@ -602,7 +639,7 @@ async function handleIncoming(payload) {
       throw error;
     }
   }
-  let text, audioBlob = null;
+  let text = "", audioBlob = null, attachment = null;
   try {
     if (env.kind === "stego") {
       text = await decryptStego({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
@@ -610,6 +647,10 @@ async function handleIncoming(payload) {
       const decrypted = await decryptAudioStego({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
       text = decrypted.plaintext;
       audioBlob = new Blob([decrypted.wavBytes], { type: "audio/wav" });
+    } else if (env.kind === "attach_image") {
+      // ATTACH HOOK: decrypt raw image bytes in memory before receiver scan.
+      const plainBytes = await decryptBytes({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
+      attachment = { plainBytes, ts: env.ts };
     } else {
       text = await decryptText({ ownEcdhPrivateKey: localIdentity.ecdhPrivateKey, env });
     }
@@ -620,18 +661,28 @@ async function handleIncoming(payload) {
     error.code = "decryption_failed";
     throw error;
   }
+  // ATTACH HOOK: validate decrypted attachment bytes BEFORE creating any Blob, URL, or <img>.
+  if (env.kind === "attach_image") {
+    const validated = validateReceivedAttachment(attachment.plainBytes, env.kind, {
+      maxDim: scanMaxImageDim,
+      maxPixels: scanMaxImagePixels,
+    });
+    attachment = { blob: validated.blob, mime: validated.mime, ts: env.ts };
+  }
   // TEXT-STEGO HOOK: outer trust/signature/timestamp/replay/decrypt already passed.
   const hidden = env.kind === "text" ? await extractText({ text, outerEnv: env,
     ownEcdhPrivateKey: localIdentity.ecdhPrivateKey }) : null;
   // SCAN HOOK: scan decrypted text; ignore U+200C/U+200D only in the outer string of verified text stego.
-  const outerScan = hidden?.hidden
-    ? scanText(text, { stegoCarriersExpected: true })
-    : scanText(text, { stegoCarriersExpected: false });
+  const outerScan = env.kind === "attach_image"
+    ? { codes: [] }
+    : hidden?.hidden
+      ? scanText(text, { stegoCarriersExpected: true })
+      : scanText(text, { stegoCarriersExpected: false });
   const secretScan = hidden?.hidden && hidden.secret !== null
     ? scanText(hidden.secret, { stegoCarriersExpected: false })
     : { codes: [] };
   const textWarnings = mergeScanCodes(outerScan.codes, secretScan.codes);
-  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null, audioBlob, textWarnings);
+  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null, audioBlob, textWarnings, attachment);
   await markSignatureSeen(hash);
   rejectedDeliveries.get(payload.id)?.remove();
   rejectedDeliveries.delete(payload.id);
@@ -752,6 +803,70 @@ element("chat-form").addEventListener("submit", async (event) => {
   }
   finally { sending = false; updateSendButton(); }
 });
+// ATTACH HOOK: encrypt and emit a cleaned image attachment independently of the text field.
+async function sendImageAttachment(staged) {
+  if (sending) return false;
+  const recipient = selectedRecipient();
+  if (!/^[a-z0-9_]{3,32}$/.test(recipient) || !phonebook.isAccepted(recipient)) {
+    setStatus("Choose an approved phonebook contact before sending.", "error");
+    return false;
+  }
+  if (!localIdentity || !socket.connected) {
+    setStatus("Wait for identity setup and a connection before sending.", "error");
+    return false;
+  }
+  sending = true;
+  updateSendButton();
+  try {
+    clearTimeout(recipientTimer);
+    const keys = await checkContactKeys(recipient);
+    if (!keys || selectedRecipient() !== recipient || changedContacts.has(recipient)) return false;
+    const identity = localIdentity;
+    setStatus("Encrypting image...");
+    const envelope = await encryptPayload({
+      ownIdentity: identityKeyPairs(identity),
+      recipientEcdhJwk: keys.ecdh_jwk,
+      sender: currentUsername,
+      recipient,
+      kind: "attach_image",
+      bytes: staged.bytes,
+    });
+    if (selectedRecipient() !== recipient || localIdentity !== identity
+      || currentRecipientKeyData !== keys || changedContacts.has(recipient)
+      || !phonebook.isAccepted(recipient)) return false;
+    const ack = await new Promise((resolve, reject) => {
+      socket.timeout(10000).emit("send_message", envelope, (error, response) => {
+        if (error) reject(new Error("send timed out")); else resolve(response);
+      });
+    });
+    if (!ack?.ok) {
+      const reasons = new Set(["queue_full", "rate_limited", "recipient not found", "attachment too large", "unauthorized", "contact not approved"]);
+      setStatus(`Image not sent: ${reasons.has(ack?.error) ? ack.error : "server rejected the envelope"}`, "error");
+      return false;
+    }
+    appendMessage(currentUsername, "", true, "attach_image", null, null, [], {
+      blob: new Blob([staged.bytes], { type: staged.mime }),
+      mime: staged.mime,
+      ts: envelope.ts,
+    });
+    setStatus("Image sent", "success");
+    return true;
+  } catch {
+    setStatus("Could not confirm sending image. Check your connection before retrying.", "error");
+    return false;
+  } finally {
+    sending = false;
+    updateSendButton();
+  }
+}
+
+imageComposer = !requiresCover ? createImageAttachmentComposer({
+  chatPanel,
+  onSendAttachment: sendImageAttachment,
+  onStateChange: () => updateSendButton(),
+  setStatus,
+}) : null;
+
 // Browser console acceptance check: console.table(await e2ee.selfTest()).
 window.e2ee = { socket, selfTest: async (options = {}) => {
   const identity = localIdentity || (await getIdentity(currentUsername));

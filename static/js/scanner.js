@@ -398,7 +398,7 @@ function validateJpegDht(u8, payloadStart, payloadEnd, codes) {
  */
 export function scanJpeg(
   bytes,
-  { maxDim = DEFAULT_MAX_IMAGE_DIM, maxPixels = DEFAULT_MAX_IMAGE_PIXELS } = {}
+  { maxDim = DEFAULT_MAX_IMAGE_DIM, maxPixels = DEFAULT_MAX_IMAGE_PIXELS, allowInputExif = false } = {}
 ) {
   const codes = [];
   try {
@@ -416,6 +416,7 @@ export function scanJpeg(
     let seenDht = false;
     let seenSos = false;
     let seenEoi = false;
+    let seenApp1 = false;
     let seenApp2 = false;
     let inEntropy = false;
     let abortedEarly = false;
@@ -510,6 +511,26 @@ export function scanJpeg(
       if (marker === 0xe0) {
         if (seenSos) addCode(codes, "jpg_bad_order");
         if (segLen > JPEG_APP0_MAX_LEN) addCode(codes, "jpg_bad_segment");
+      } else if (marker === 0xe1) {
+        // SECURITY: receiver and default scanner always reject APP1; only the sender's
+        // pre-clean raw input check may allow a single bounded Exif\0\0 APP1 so camera
+        // orientation can be applied before Canvas re-encoding drops all EXIF/GPS.
+        const isExifPrefix =
+          payloadLen >= 6 &&
+          u8[payloadStart] === 0x45 &&
+          u8[payloadStart + 1] === 0x78 &&
+          u8[payloadStart + 2] === 0x69 &&
+          u8[payloadStart + 3] === 0x66 &&
+          u8[payloadStart + 4] === 0x00 &&
+          u8[payloadStart + 5] === 0x00;
+        if (!allowInputExif || !isExifPrefix) {
+          addCode(codes, "jpg_marker_not_allowed");
+        } else {
+          if (seenSos || seenApp1) {
+            addCode(codes, "jpg_bad_order");
+          }
+          seenApp1 = true;
+        }
       } else if (marker === 0xe2) {
         // SECURITY: only one single-chunk ICC_PROFILE APP2 segment before SOS is allowed;
         // arbitrary APP2 segments remain blocked as jpg_marker_not_allowed.
