@@ -23,6 +23,8 @@ VECTORS = json.loads((ROOT_DIR / "tests" / "scan_vectors.json").read_text(encodi
 
 @pytest.mark.parametrize("vec", VECTORS, ids=[v["name"] for v in VECTORS])
 def test_scan_vectors(vec: dict) -> None:
+    if vec.get("js_only"):
+        pytest.skip("JavaScript-only vector (server cannot inspect encrypted attachments)")
     raw = base64.b64decode(vec["data_b64"])
     result = scanner.scan_png(raw) if vec["kind"] == "png" else scanner.scan_wav(raw)
     assert result["verdict"] == vec["expected_verdict"]

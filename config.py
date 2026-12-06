@@ -96,6 +96,11 @@ class Config:
     SCAN_MAX_IMAGE_DIM = _env_int("SCAN_MAX_IMAGE_DIM", 4096)
     SCAN_MAX_IMAGE_PIXELS = _env_int("SCAN_MAX_IMAGE_PIXELS", 16777216)
 
+    # SECURITY: bounds on end-to-end encrypted chat attachments and per-pair queue bytes (Step 14).
+    MAX_ATTACH_IMAGE_BYTES = _env_int("MAX_ATTACH_IMAGE_BYTES", 3145728)
+    MAX_ATTACH_AUDIO_BYTES = _env_int("MAX_ATTACH_AUDIO_BYTES", 4194304)
+    MAX_PENDING_BYTES_PER_PAIR = _env_int("MAX_PENDING_BYTES_PER_PAIR", 20971520)
+
     SESSION_MINUTES = _env_int("SESSION_MINUTES", 30)
     PERMANENT_SESSION_LIFETIME = timedelta(minutes=SESSION_MINUTES)
 
@@ -119,6 +124,15 @@ class Config:
     @classmethod
     def validate(cls) -> None:
         """Raise `ConfigError` with an actionable message if a required value is missing."""
+        for name in (
+            "MAX_ATTACH_IMAGE_BYTES",
+            "MAX_ATTACH_AUDIO_BYTES",
+            "MAX_PENDING_BYTES_PER_PAIR",
+        ):
+            val = getattr(cls, name, None)
+            if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+                raise ConfigError(f"{name} must be a positive integer, got {val!r}.")
+
         if not cls.SECRET_KEY:
             raise ConfigError(
                 "SECRET_KEY is not set. Copy .env.example to .env and generate one with:\n"

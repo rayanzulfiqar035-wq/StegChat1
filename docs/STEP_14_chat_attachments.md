@@ -51,9 +51,9 @@ Defined once in `static/js/scanner.js` and exported: `ATTACH_IMAGE_MAX_EDGE = 16
 | --- | --- |
 | `jpg_bad_signature` | Does not start with `FF D8 FF` |
 | `jpg_truncated` | A segment length runs past the end, or the file ends before EOI |
-| `jpg_marker_not_allowed` | Any marker other than `SOI APP0 DQT SOF0 SOF1 SOF2 DHT DRI SOS RSTn EOI`. This rejects `COM`, `APP1` (EXIF, XMP) and `APP2` to `APP15`, arithmetic-coded, lossless and hierarchical frames |
-| `jpg_bad_segment` | A segment length below 2, an `APP0` segment above 64 bytes, a malformed `SOF`, `SOS`, `DQT` or `DHT` |
-| `jpg_bad_order` | `SOF` after `SOS`, more than one `SOF`, or `SOS` before any `SOF`, `DQT` or `DHT` |
+| `jpg_marker_not_allowed` | Any marker other than `SOI APP0 DQT SOF0 SOF1 SOF2 DHT DRI SOS RSTn EOI`, plus at most one `APP2` segment before `SOS` whose payload starts with `ICC_PROFILE\0`. This rejects `COM`, `APP1` (EXIF, XMP), non-ICC `APP2`, `APP3` to `APP15`, arithmetic-coded, lossless and hierarchical frames |
+| `jpg_bad_segment` | A segment length below 2, an `APP0` segment above 64 bytes, an `APP2` ICC segment above 4096 bytes / truncated / `seq != 1` or `total != 1` / invalid ICC header (`size != profile length` or missing `acsp` at profile offset 36), or a malformed `SOF`, `SOS`, `DQT`, `DHT` or `DRI` |
+| `jpg_bad_order` | `SOF` after `SOS`, more than one `SOF`, `APP2` ICC after `SOS` or more than one `APP2`, or `SOS` before any `SOF`, `DQT` or `DHT` |
 | `jpg_missing_sof` / `jpg_missing_sos` | Required segment absent |
 | `jpg_dimensions` | Width or height 0 or above `SCAN_MAX_IMAGE_DIM`, or area above `SCAN_MAX_IMAGE_PIXELS` |
 | `jpg_trailing_data` | Any byte after the final EOI |
