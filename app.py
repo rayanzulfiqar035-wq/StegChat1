@@ -76,12 +76,21 @@ def create_app(config_class: type[Config] = Config) -> Flask:
         if request.path.startswith("/api/"):
             return jsonify({"error": "Internal server error"}), 500
         return render_template("error.html", message="Internal server error"), 500
-    # SECURITY: restrict WebSocket connections to exact app HTTPS origins (§11).
-    # Cross-origin WebSocket requests are rejected automatically.
+    # SECURITY: restrict WebSocket connections to exact app HTTPS origins (§11)
+    # and bound the Socket.IO HTTP buffer to cover the largest base64-expanded
+    # carrier or attachment envelope plus framing overhead.
     socketio.init_app(
         app,
         cors_allowed_origins=app.config["SOCKET_ALLOWED_ORIGINS"],
-        max_http_buffer_size=max(5_000_000, 4 * ((max(app.config["MAX_STEGO_BYTES"], app.config["MAX_AUDIO_STEGO_BYTES"]) + 2) // 3) + 65536),
+        max_http_buffer_size=max(
+            5_000_000,
+            4 * ((max(
+                app.config["MAX_STEGO_BYTES"],
+                app.config["MAX_AUDIO_STEGO_BYTES"],
+                app.config["MAX_ATTACH_IMAGE_BYTES"] + 16,
+                app.config["MAX_ATTACH_AUDIO_BYTES"] + 16,
+            ) + 2) // 3) + 65536,
+        ),
     )
 
     # Register blueprints.

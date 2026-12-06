@@ -25,8 +25,10 @@ const HKDF_PARAMS = { name: "HKDF", hash: "SHA-256", salt: KDF_SALT };
 const IV_BYTES = 12;
 const ECDH_BITS = 256;
 
-// §12 envelope protocol version.
+// §12 envelope protocol version and payload-encryption kinds.
 const PROTOCOL_VERSION = 1;
+const BYTES_KINDS = new Set(["text", "attach_image", "attach_audio"]);
+const ATTACH_KINDS = new Set(["attach_image", "attach_audio"]);
 
 // §8 receive window for `ts`.
 const MAX_TS_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -317,17 +319,18 @@ function additionalData(kind, sender, recipient, ts) {
 }
 
 /**
- * Bytes covered by the signature for text messages (§8):
- * UTF-8 of JSON.stringify(["v1","text",sender,recipient,ts,eph,iv,ct]).
+ * Bytes covered by the signature for text and attachment messages (§8):
+ * UTF-8 of JSON.stringify(["v1",<kind>,sender,recipient,ts,eph,iv,ct]).
  *
  * @param {object} env
+ * @param {string} [kind]
  * @returns {Uint8Array}
  */
-export function textSigningBytes(env) {
+export function bytesSigningBytes(env, kind = env.kind) {
   return utf8(
     JSON.stringify([
       `v${PROTOCOL_VERSION}`,
-      "text",
+      kind,
       env.sender,
       env.recipient,
       env.ts,
@@ -336,6 +339,17 @@ export function textSigningBytes(env) {
       env.ct,
     ])
   );
+}
+
+/**
+ * Bytes covered by the signature for text messages (§8):
+ * UTF-8 of JSON.stringify(["v1","text",sender,recipient,ts,eph,iv,ct]).
+ *
+ * @param {object} env
+ * @returns {Uint8Array}
+ */
+export function textSigningBytes(env) {
+  return bytesSigningBytes(env, "text");
 }
 
 /**
@@ -385,17 +399,32 @@ export function audioStegoSigningBytes(env, wavSha256Hex) {
 // ---------------------------------------------------------------------------
 
 /**
- * Encrypt a text message to a recipient and sign the envelope fields.
+ * Encrypt raw payload bytes to a recipient and sign the envelope fields (§8, §12).
+ * Supports "text", "attach_image", and "attach_audio".
  *
  * @param {object} params
  * @param {{ecdh: CryptoKeyPair, ecdsa: CryptoKeyPair}} params.ownIdentity Sender's key pairs
  * @param {{kty: string, crv: string, x: string, y: string}} params.recipientEcdhJwk
  * @param {string} params.sender Lowercase username
  * @param {string} params.recipient Lowercase username
- * @param {string} params.text Plaintext, used in memory only
- * @returns {Promise<object>} Text envelope (§12)
+ * @param {string} params.kind Envelope kind
+ * @param {Uint8Array | ArrayBuffer | ArrayBufferView} params.bytes Plaintext bytes, in memory only
+ * @returns {Promise<object>} Signed envelope (§12)
  */
-export async function encryptText({ ownIdentity, recipientEcdhJwk, sender, recipient, text }) {
+export async function encryptPayload({ ownIdentity, recipientEcdhJwk, sender, recipient, kind, bytes }) {
+  if (!BYTES_KINDS.has(kind)) throw new Error("unsupported kind");
+  const plainBytes = bytes instanceof Uint8Array
+    ? bytes
+    : bytes instanceof ArrayBuffer
+      ? new Uint8Array(bytes)
+      : ArrayBuffer.isView(bytes)
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : null;
+  if (!plainBytes) throw new Error("invalid payload bytes");
+  if (ATTACH_KINDS.has(kind) && plainBytes.byteLength === 0) {
+    throw new Error("empty attachment");
+  }
+
   const recipientPublic = await importPeerEcdh(recipientEcdhJwk);
 
   // SECURITY: use a separate ephemeral pair per message and discard it after
@@ -417,15 +446,15 @@ export async function encryptText({ ownIdentity, recipientEcdhJwk, sender, recip
       name: "AES-GCM",
       iv: ivBytes,
       tagLength: 128,
-      additionalData: additionalData("text", sender, recipient, ts),
+      additionalData: additionalData(kind, sender, recipient, ts),
     },
     aesKey,
-    utf8(text)
+    plainBytes
   );
 
   const env = {
     v: PROTOCOL_VERSION,
-    kind: "text",
+    kind,
     sender,
     recipient,
     ts,
@@ -435,14 +464,36 @@ export async function encryptText({ ownIdentity, recipientEcdhJwk, sender, recip
   };
 
   // SECURITY: every message is signed over the exact base64 strings that travel
-  // on the wire, so the server cannot alter any field unnoticed (§8).
+  // on the wire, including `kind`, so the server cannot alter or relabel any field (§8).
   const signature = await window.crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     ownIdentity.ecdsa.privateKey,
-    textSigningBytes(env)
+    bytesSigningBytes(env, kind)
   );
 
   return { ...env, sig: toB64(signature) };
+}
+
+/**
+ * Encrypt a text message to a recipient and sign the envelope fields.
+ *
+ * @param {object} params
+ * @param {{ecdh: CryptoKeyPair, ecdsa: CryptoKeyPair}} params.ownIdentity Sender's key pairs
+ * @param {{kty: string, crv: string, x: string, y: string}} params.recipientEcdhJwk
+ * @param {string} params.sender Lowercase username
+ * @param {string} params.recipient Lowercase username
+ * @param {string} params.text Plaintext, used in memory only
+ * @returns {Promise<object>} Text envelope (§12)
+ */
+export async function encryptText({ ownIdentity, recipientEcdhJwk, sender, recipient, text }) {
+  return encryptPayload({
+    ownIdentity,
+    recipientEcdhJwk,
+    sender,
+    recipient,
+    kind: "text",
+    bytes: utf8(text),
+  });
 }
 
 export async function encryptStego({ ownIdentity, recipientEcdhJwk, sender, recipient, text,
@@ -511,8 +562,13 @@ export function assertMessageEnvelope(env) {
     throw new Error("invalid envelope");
   }
   if (env.v !== PROTOCOL_VERSION) throw new Error("unsupported version");
-  if (!["text", "stego", "audio_stego"].includes(env.kind)) throw new Error("unsupported kind");
-  for (const field of ["sender", "recipient", "eph", "sig", ...(env.kind === "text" ? ["iv", "ct"] : (env.kind === "stego" ? ["img"] : ["audio"]))]) {
+  if (!["text", "stego", "audio_stego", "attach_image", "attach_audio"].includes(env.kind)) {
+    throw new Error("unsupported kind");
+  }
+  const extraFields = BYTES_KINDS.has(env.kind)
+    ? ["iv", "ct"]
+    : (env.kind === "stego" ? ["img"] : ["audio"]);
+  for (const field of ["sender", "recipient", "eph", "sig", ...extraFields]) {
     if (typeof env[field] !== "string" || env[field].length === 0) {
       throw new Error("invalid envelope");
     }
@@ -526,9 +582,10 @@ export function assertMessageEnvelope(env) {
   // Reject non-canonical base64 early (cheap, before any crypto work).
   const ephemeral = fromB64(env.eph);
   if (ephemeral.length !== 65 || ephemeral[0] !== 0x04) throw new Error("invalid ephemeral key");
-  if (env.kind === "text") {
+  if (BYTES_KINDS.has(env.kind)) {
     if (fromB64(env.iv).length !== 12) throw new Error("invalid iv");
-    if (fromB64(env.ct).length < 16) throw new Error("invalid ciphertext");
+    const minCtBytes = ATTACH_KINDS.has(env.kind) ? 17 : 16;
+    if (fromB64(env.ct).length < minCtBytes) throw new Error("invalid ciphertext");
   } else if (env.kind === "stego") {
     const png = fromB64(env.img);
     if (![137,80,78,71,13,10,26,10].every((b, i) => png[i] === b)) throw new Error("invalid PNG");
@@ -562,6 +619,17 @@ export async function verifyTextSignature(env, senderEcdsaPub) {
 
 export async function verifyMessageSignature(env, senderEcdsaPub) {
   if (env.kind === "text") return verifyTextSignature(env, senderEcdsaPub);
+  if (ATTACH_KINDS.has(env.kind)) {
+    // SECURITY: authenticate envelope fields including `kind` before decrypting or scanning.
+    const ok = await window.crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      senderEcdsaPub,
+      fromB64(env.sig),
+      bytesSigningBytes(env, env.kind)
+    );
+    if (!ok) throw new Error("bad signature");
+    return;
+  }
   if (env.kind === "stego") {
     // SECURITY: authenticate every PNG byte before Canvas decoding/extraction.
     const hash = await sha256Hex(fromB64(env.img));
@@ -570,11 +638,15 @@ export async function verifyMessageSignature(env, senderEcdsaPub) {
     if (!ok) throw new Error("bad signature");
     return;
   }
-  // Audio stego: authenticate every WAV byte before extraction.
-  const hash = await sha256Hex(fromB64(env.audio));
-  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, senderEcdsaPub,
-    fromB64(env.sig), audioStegoSigningBytes(env, hash));
-  if (!ok) throw new Error("bad signature");
+  if (env.kind === "audio_stego") {
+    // Audio stego: authenticate every WAV byte before extraction.
+    const hash = await sha256Hex(fromB64(env.audio));
+    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, senderEcdsaPub,
+      fromB64(env.sig), audioStegoSigningBytes(env, hash));
+    if (!ok) throw new Error("bad signature");
+    return;
+  }
+  throw new Error("unsupported kind");
 }
 
 /**
@@ -601,6 +673,33 @@ export function assertTimestamp(ts, now = Date.now()) {
 }
 
 /**
+ * Decrypt an already-verified text or attachment envelope to raw bytes.
+ *
+ * @param {object} params
+ * @param {CryptoKey} params.ownEcdhPrivateKey
+ * @param {object} params.env Verified envelope ("text", "attach_image", "attach_audio")
+ * @returns {Promise<Uint8Array>} Plaintext bytes, in memory only
+ */
+export async function decryptBytes({ ownEcdhPrivateKey, env }) {
+  if (!BYTES_KINDS.has(env?.kind)) throw new Error("unsupported kind");
+  const ephPublic = await importPeerEcdh(jwkFromRawB64(env.eph));
+  const aesKey = await deriveAesKey(ownEcdhPrivateKey, ephPublic, KDF_LABEL_TEXT);
+  const plainBuf = await window.crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: fromB64(env.iv),
+      tagLength: 128,
+      // SECURITY: binding kind/sender/recipient/ts into the AAD makes any change to
+      // those fields a decryption failure, not just a display issue.
+      additionalData: additionalData(env.kind, env.sender, env.recipient, env.ts),
+    },
+    aesKey,
+    fromB64(env.ct)
+  );
+  return new Uint8Array(plainBuf);
+}
+
+/**
  * Decrypt an already-verified text envelope.
  *
  * @param {object} params
@@ -609,21 +708,8 @@ export function assertTimestamp(ts, now = Date.now()) {
  * @returns {Promise<string>} Plaintext, in memory only
  */
 export async function decryptText({ ownEcdhPrivateKey, env }) {
-  const ephPublic = await importPeerEcdh(jwkFromRawB64(env.eph));
-  const aesKey = await deriveAesKey(ownEcdhPrivateKey, ephPublic, KDF_LABEL_TEXT);
-  const plainBuf = await window.crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv: fromB64(env.iv),
-      tagLength: 128,
-      // SECURITY: binding sender/recipient/ts into the AAD makes any change to
-      // those fields a decryption failure, not just a display issue.
-      additionalData: additionalData(env.kind, env.sender, env.recipient, env.ts),
-    },
-    aesKey,
-    fromB64(env.ct)
-  );
-  return new TextDecoder().decode(plainBuf);
+  const plainBytes = await decryptBytes({ ownEcdhPrivateKey, env });
+  return new TextDecoder().decode(plainBytes);
 }
 
 export async function decryptStego({ ownEcdhPrivateKey, env }) {

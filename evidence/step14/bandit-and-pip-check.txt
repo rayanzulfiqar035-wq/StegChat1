@@ -1,0 +1,8 @@
+=== Bandit ===
+Command: .\venv\Scripts\python.exe -m bandit app.py api.py auth.py config.py events.py extensions.py models.py cleanup.py audit.py scanner.py -q
+Exit code: 0
+
+=== pip check ===
+Command: .\venv\Scripts\python.exe -m pip check
+Exit code: 0
+No broken requirements found.

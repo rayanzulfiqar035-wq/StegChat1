@@ -1,0 +1,35 @@
+=== Step 14 Part C Browser Checks (tests/browser_step14_partc.mjs) ===
+Command: node tests/browser_step14_partc.mjs
+Exit code: 0
+
+PASS C1: In-browser e2ee.selfTest passes all text crypto checks
+PASS C2: attach_image envelope relabeled to text fails verification
+PASS C3: JPEG EXIF GPS stripped; received bytes contain no APP1 and no GPS — bytes=1156, hasApp1=false, scan=clean
+PASS C9: Bob sees inline image and downloads image-<ts>.jpg matching displayed src — image-1796547769643.jpg
+PASS C12: Removing image revokes its object URL and removes DOM bubble
+PASS C4: Phone photo with Orientation=6 arrives upright (60x120) — 60x120
+PASS C5: 4000x3000 JPEG downscaled to 1600x1200 and under 3 MiB — 1600x1200, 12011 bytes
+PASS C6: PNG with transparency stays PNG and preserves alpha — isPng=true, dl=image-1796547773776.png, cornerAlpha=0, centerAlpha=128
+PASS C7: All unsafe/unsupported inputs refused before createImageBitmap — png_trailing_data_zip:ok, jpeg_marker_com:ok, jpeg_app1_bomb_trunc:ok, png_20000x20000:ok, gif:ok, webp:ok, svg:ok, text_renamed_png:ok
+PASS C8: File > 25 MiB refused with clear message before decode
+PASS C10: Hostile encrypted JPEG with trailing data blocked as 'unsafe file', no blob: URL, no <img>
+PASS C11: Hostile encrypted PNG with tEXt and .exe payload blocked as 'unsafe file', no blob: URL, no <img>
+PASS C13: Decrypted attachment bytes not persisted in IndexedDB, localStorage, or sessionStorage
+PASS C14: Normal text chat and PNG stego chat both still work
+PASS No CSP violations or uncaught JS runtime errors in Alice/Bob pages — aliceErrors=0, bobErrors=0
+
+Summary: 15 passed, 0 failed.
+
+=== Step 14 Part D Browser Checks (tests/browser_step14_partd.mjs) ===
+Command: node tests/browser_step14_partd.mjs
+Exit code: 0
+
+PASS D1: MP3, M4A, OGG, and WAV (30s) accepted and arrive as canonical 16 kHz mono 16-bit WAV playing in <audio controls> — mp3:ok(30.0s,16000Hz), m4a:ok(30.0s,16000Hz), ogg:ok(30.0s,16000Hz), wav:ok(30.0s,16000Hz)
+PASS D6: Audio never autoplays, downloads as audio-<ts>.wav, and Remove revokes blob: URL
+PASS D2: 150-second clip refused with 120-second limit message — Audio exceeds the 120-second duration limit.
+PASS D3: Corrupt .mp3 refused cleanly without freezing the page — Could not decode audio file. Choose a valid audio clip.
+PASS D4: 120s clip produces canonical WAV under MAX_ATTACH_AUDIO_BYTES (4 MiB) — 3840044 bytes
+PASS D5: Hostile WAV (LIST, trailing) and MP3 blocked as 'unsafe file' with no <audio> and no blob: URL — wav_list:ok, wav_trailing:ok, raw_mp3:ok
+PASS No CSP violations or uncaught JS runtime errors in Alice/Bob pages — aliceErrors=0, bobErrors=0
+
+Summary: 7 passed, 0 failed.

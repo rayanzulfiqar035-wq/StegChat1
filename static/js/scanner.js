@@ -39,9 +39,18 @@ const PNG_COLOR_CHANNELS = new Map([
 
 export const DEFAULT_MAX_IMAGE_DIM = 4096;
 export const DEFAULT_MAX_IMAGE_PIXELS = 16777216;
+export const ATTACH_IMAGE_MAX_EDGE = 1600;
+export const ATTACH_IMAGE_JPEG_QUALITY = 0.85;
+export const ATTACH_INPUT_MAX_BYTES = 26214400;
+export const ATTACH_AUDIO_MAX_SECONDS = 120;
+export const ATTACH_AUDIO_RATE = 16000;
 const MAX_RAW_IMAGE_BYTES = 64 * 1024 * 1024;
 const WAV_MIN_SAMPLE_RATE = 8000;
 const WAV_MAX_SAMPLE_RATE = 192000;
+const JPEG_APP0_MAX_LEN = 64;
+const JPEG_ICC_MAX_LEN = 4096;
+const JPEG_ICC_PREFIX_BYTES = [0x49, 0x43, 0x43, 0x5f, 0x50, 0x52, 0x4f, 0x46, 0x49, 0x4c, 0x45, 0x00];
+const JPEG_SOF_ALLOWED = new Set([0xc0, 0xc1, 0xc2]);
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -281,6 +290,372 @@ export function scanPng(
   return { verdict: codes.length ? "blocked" : "clean", codes };
 }
 
+function hasIccProfilePrefix(u8, start, payloadLen) {
+  if (payloadLen < JPEG_ICC_PREFIX_BYTES.length) return false;
+  for (let i = 0; i < JPEG_ICC_PREFIX_BYTES.length; i++) {
+    if (u8[start + i] !== JPEG_ICC_PREFIX_BYTES[i]) return false;
+  }
+  return true;
+}
+
+function validateJpegSof(u8, view, payloadStart, payloadLen, maxDim, maxPixels, codes) {
+  if (payloadLen < 6) {
+    addCode(codes, "jpg_bad_segment");
+    return;
+  }
+  const precision = u8[payloadStart];
+  const height = view.getUint16(payloadStart + 1, false);
+  const width = view.getUint16(payloadStart + 3, false);
+  const numComponents = u8[payloadStart + 5];
+  if (
+    (precision !== 8 && precision !== 12) ||
+    numComponents < 1 ||
+    numComponents > 4 ||
+    payloadLen !== 6 + 3 * numComponents
+  ) {
+    addCode(codes, "jpg_bad_segment");
+    return;
+  }
+  for (let c = 0; c < numComponents; c++) {
+    const hv = u8[payloadStart + 6 + c * 3 + 1];
+    const tq = u8[payloadStart + 6 + c * 3 + 2];
+    const h = hv >> 4;
+    const v = hv & 0x0f;
+    if (h < 1 || h > 4 || v < 1 || v > 4 || tq > 3) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+  }
+  // SECURITY: check dimension caps before multiplying to prevent oversized image allocations.
+  if (
+    width === 0 ||
+    height === 0 ||
+    width > maxDim ||
+    height > maxDim ||
+    width * height > maxPixels
+  ) {
+    addCode(codes, "jpg_dimensions");
+  }
+}
+
+function validateJpegDqt(u8, payloadStart, payloadEnd, codes) {
+  if (payloadStart >= payloadEnd) {
+    addCode(codes, "jpg_bad_segment");
+    return;
+  }
+  let p = payloadStart;
+  while (p < payloadEnd) {
+    const pqTq = u8[p++];
+    const pq = pqTq >> 4;
+    const tq = pqTq & 0x0f;
+    if ((pq !== 0 && pq !== 1) || tq > 3) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+    const tableBytes = pq === 0 ? 64 : 128;
+    if (p + tableBytes > payloadEnd) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+    p += tableBytes;
+  }
+}
+
+function validateJpegDht(u8, payloadStart, payloadEnd, codes) {
+  if (payloadStart >= payloadEnd) {
+    addCode(codes, "jpg_bad_segment");
+    return;
+  }
+  let p = payloadStart;
+  while (p < payloadEnd) {
+    if (p + 17 > payloadEnd) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+    const tcTh = u8[p++];
+    const tc = tcTh >> 4;
+    const th = tcTh & 0x0f;
+    if ((tc !== 0 && tc !== 1) || th > 3) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+    let countSum = 0;
+    for (let k = 0; k < 16; k++) {
+      countSum += u8[p + k];
+    }
+    p += 16;
+    if (countSum > 256 || p + countSum > payloadEnd) {
+      addCode(codes, "jpg_bad_segment");
+      return;
+    }
+    p += countSum;
+  }
+}
+
+/**
+ * Validate JPEG container markers, ordering, dimensions, and restricted ICC APP2
+ * structure without decoding entropy-coded image data (JavaScript-only).
+ */
+export function scanJpeg(
+  bytes,
+  { maxDim = DEFAULT_MAX_IMAGE_DIM, maxPixels = DEFAULT_MAX_IMAGE_PIXELS, allowInputExif = false } = {}
+) {
+  const codes = [];
+  try {
+    const u8 = toUint8(bytes);
+    if (!u8 || u8.byteLength < 4 || u8[0] !== 0xff || u8[1] !== 0xd8 || u8[2] !== 0xff) {
+      return { verdict: "blocked", codes: ["jpg_bad_signature"] };
+    }
+
+    const totalLen = u8.byteLength;
+    const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+
+    let offset = 2;
+    let seenSof = false;
+    let seenDqt = false;
+    let seenDht = false;
+    let seenSos = false;
+    let seenEoi = false;
+    let seenApp1 = false;
+    let seenApp2 = false;
+    let inEntropy = false;
+    let abortedEarly = false;
+
+    while (offset < totalLen) {
+      if (seenEoi) {
+        addCode(codes, "jpg_trailing_data");
+        break;
+      }
+
+      if (inEntropy) {
+        while (offset < totalLen && u8[offset] !== 0xff) {
+          offset++;
+        }
+        if (offset >= totalLen) {
+          addCode(codes, "jpg_truncated");
+          break;
+        }
+        while (offset < totalLen && u8[offset] === 0xff) {
+          offset++;
+        }
+        if (offset >= totalLen) {
+          addCode(codes, "jpg_truncated");
+          break;
+        }
+        const esc = u8[offset++];
+        if (esc === 0x00 || (esc >= 0xd0 && esc <= 0xd7)) {
+          continue;
+        }
+        inEntropy = false;
+        // Rewind 1 byte so the common marker dispatch below consumes `esc`.
+        offset--;
+      } else {
+        if (u8[offset] !== 0xff) {
+          addCode(codes, "jpg_bad_segment");
+          abortedEarly = true;
+          break;
+        }
+        while (offset < totalLen && u8[offset] === 0xff) {
+          offset++;
+        }
+        if (offset >= totalLen) {
+          addCode(codes, "jpg_truncated");
+          break;
+        }
+      }
+
+      const marker = u8[offset++];
+      if (marker === 0x00) {
+        addCode(codes, "jpg_bad_segment");
+        abortedEarly = true;
+        break;
+      }
+      if (marker === 0xd9) {
+        seenEoi = true;
+        continue;
+      }
+      if (marker >= 0xd0 && marker <= 0xd7) {
+        continue;
+      }
+      if (marker === 0xd8) {
+        addCode(codes, "jpg_bad_order");
+        abortedEarly = true;
+        break;
+      }
+      if (marker === 0x01) {
+        addCode(codes, "jpg_marker_not_allowed");
+        continue;
+      }
+
+      if (totalLen - offset < 2) {
+        addCode(codes, "jpg_truncated");
+        break;
+      }
+      const segLen = view.getUint16(offset, false);
+      if (segLen < 2) {
+        addCode(codes, "jpg_bad_segment");
+        abortedEarly = true;
+        break;
+      }
+      // SECURITY: compare declared segment length against remaining bytes before reading.
+      if (segLen > totalLen - offset) {
+        addCode(codes, "jpg_truncated");
+        break;
+      }
+
+      const payloadStart = offset + 2;
+      const payloadEnd = offset + segLen;
+      const payloadLen = segLen - 2;
+      offset = payloadEnd;
+
+      if (marker === 0xe0) {
+        if (seenSos) addCode(codes, "jpg_bad_order");
+        if (segLen > JPEG_APP0_MAX_LEN) addCode(codes, "jpg_bad_segment");
+      } else if (marker === 0xe1) {
+        // SECURITY: receiver and default scanner always reject APP1; only the sender's
+        // pre-clean raw input check may allow a single bounded Exif\0\0 APP1 so camera
+        // orientation can be applied before Canvas re-encoding drops all EXIF/GPS.
+        const isExifPrefix =
+          payloadLen >= 6 &&
+          u8[payloadStart] === 0x45 &&
+          u8[payloadStart + 1] === 0x78 &&
+          u8[payloadStart + 2] === 0x69 &&
+          u8[payloadStart + 3] === 0x66 &&
+          u8[payloadStart + 4] === 0x00 &&
+          u8[payloadStart + 5] === 0x00;
+        if (!allowInputExif || !isExifPrefix) {
+          addCode(codes, "jpg_marker_not_allowed");
+        } else {
+          if (seenSos || seenApp1) {
+            addCode(codes, "jpg_bad_order");
+          }
+          seenApp1 = true;
+        }
+      } else if (marker === 0xe2) {
+        // SECURITY: only one single-chunk ICC_PROFILE APP2 segment before SOS is allowed;
+        // arbitrary APP2 segments remain blocked as jpg_marker_not_allowed.
+        if (!hasIccProfilePrefix(u8, payloadStart, payloadLen)) {
+          addCode(codes, "jpg_marker_not_allowed");
+        } else {
+          if (seenSos || seenApp2) {
+            addCode(codes, "jpg_bad_order");
+          }
+          seenApp2 = true;
+          if (segLen > JPEG_ICC_MAX_LEN || payloadLen < 14 + 128) {
+            addCode(codes, "jpg_bad_segment");
+          } else {
+            const seq = u8[payloadStart + 12];
+            const total = u8[payloadStart + 13];
+            const iccStart = payloadStart + 14;
+            const iccLen = payloadLen - 14;
+            const iccSize = view.getUint32(iccStart, false);
+            const hasAcsp =
+              u8[iccStart + 36] === 0x61 &&
+              u8[iccStart + 37] === 0x63 &&
+              u8[iccStart + 38] === 0x73 &&
+              u8[iccStart + 39] === 0x70;
+            if (seq !== 1 || total !== 1 || iccSize !== iccLen || !hasAcsp) {
+              addCode(codes, "jpg_bad_segment");
+            }
+          }
+        }
+      } else if (marker === 0xdb) {
+        if (seenSos) addCode(codes, "jpg_bad_order");
+        validateJpegDqt(u8, payloadStart, payloadEnd, codes);
+        seenDqt = true;
+      } else if (marker === 0xc4) {
+        validateJpegDht(u8, payloadStart, payloadEnd, codes);
+        seenDht = true;
+      } else if (marker === 0xdd) {
+        if (payloadLen !== 2) addCode(codes, "jpg_bad_segment");
+      } else if (JPEG_SOF_ALLOWED.has(marker)) {
+        if (seenSos || seenSof) {
+          addCode(codes, "jpg_bad_order");
+        }
+        seenSof = true;
+        validateJpegSof(u8, view, payloadStart, payloadLen, maxDim, maxPixels, codes);
+      } else if (marker === 0xda) {
+        if (!seenSof || !seenDqt || !seenDht) {
+          addCode(codes, "jpg_bad_order");
+        }
+        seenSos = true;
+        if (payloadLen < 4) {
+          addCode(codes, "jpg_bad_segment");
+        } else {
+          const ns = u8[payloadStart];
+          if (ns < 1 || ns > 4 || payloadLen !== 4 + 2 * ns) {
+            addCode(codes, "jpg_bad_segment");
+          }
+        }
+        inEntropy = true;
+      } else {
+        addCode(codes, "jpg_marker_not_allowed");
+      }
+    }
+
+    if (!seenEoi && !abortedEarly && !codes.includes("jpg_truncated")) {
+      addCode(codes, "jpg_truncated");
+    }
+    if (seenEoi) {
+      if (!seenSof) addCode(codes, "jpg_missing_sof");
+      if (!seenSos) addCode(codes, "jpg_missing_sos");
+    }
+  } catch {
+    // SECURITY: fail closed on any unexpected parse error.
+    addCode(codes, "jpg_truncated");
+  }
+
+  return { verdict: codes.length ? "blocked" : "clean", codes };
+}
+
+/**
+ * Detect attachment format strictly from magic bytes and run the matching
+ * structural scanner. Never trusts filenames or sender-declared MIME types.
+ */
+export function scanAttachment(bytes, kind, options = {}) {
+  try {
+    const u8 = toUint8(bytes);
+    if (!u8) {
+      return { verdict: "blocked", codes: ["attach_unsupported_type"], mime: null };
+    }
+    if (kind === "attach_image") {
+      const isPng =
+        u8.byteLength >= 8 && PNG_SIGNATURE.every((b, idx) => u8[idx] === b);
+      if (isPng) {
+        const res = scanPng(u8, options);
+        return {
+          verdict: res.verdict,
+          codes: res.codes,
+          mime: res.verdict === "clean" ? "image/png" : null,
+        };
+      }
+      const isJpeg =
+        u8.byteLength >= 3 && u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff;
+      if (isJpeg) {
+        const res = scanJpeg(u8, options);
+        return {
+          verdict: res.verdict,
+          codes: res.codes,
+          mime: res.verdict === "clean" ? "image/jpeg" : null,
+        };
+      }
+      return { verdict: "blocked", codes: ["attach_unsupported_type"], mime: null };
+    }
+    if (kind === "attach_audio") {
+      const res = scanWav(u8);
+      return {
+        verdict: res.verdict,
+        codes: res.codes,
+        mime: res.verdict === "clean" ? "audio/wav" : null,
+      };
+    }
+    return { verdict: "blocked", codes: ["attach_unsupported_type"], mime: null };
+  } catch {
+    // SECURITY: fail closed on any unexpected scanAttachment error.
+    return { verdict: "blocked", codes: ["attach_unsupported_type"], mime: null };
+  }
+}
+
 /**
  * Validate canonical 16-bit PCM RIFF/WAVE structure: RIFF -> fmt  -> data.
  */
@@ -434,6 +809,27 @@ export function scanWav(bytes) {
   return { verdict: codes.length ? "blocked" : "clean", codes };
 }
 
+function writeCanonicalWavHeader(out, view, numChannels, sampleRate, dataLength) {
+  const blockAlign = numChannels * 2;
+  const byteRate = sampleRate * blockAlign;
+
+  out.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+  view.setUint32(4, 36 + dataLength, true);
+  out.set([0x57, 0x41, 0x56, 0x45], 8); // "WAVE"
+
+  out.set([0x66, 0x6d, 0x74, 0x20], 12); // "fmt "
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+
+  out.set([0x64, 0x61, 0x74, 0x61], 36); // "data"
+  view.setUint32(40, dataLength, true);
+}
+
 /**
  * Rebuild an arbitrary valid 16-bit PCM WAV cover into a canonical 44-byte header
  * followed solely by the raw `data` sample payload, dropping all extra chunks and
@@ -453,27 +849,31 @@ export function sanitizeWav(bytes) {
     throw new Error("Invalid data chunk length for channel alignment");
   }
 
-  const byteRate = wav.sampleRate * blockAlign;
   const out = new Uint8Array(44 + wav.dataLength);
   const view = new DataView(out.buffer);
-
-  out.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
-  view.setUint32(4, 36 + wav.dataLength, true);
-  out.set([0x57, 0x41, 0x56, 0x45], 8); // "WAVE"
-
-  out.set([0x66, 0x6d, 0x74, 0x20], 12); // "fmt "
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, wav.numChannels, true);
-  view.setUint32(24, wav.sampleRate, true);
-  view.setUint32(28, byteRate, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, 16, true);
-
-  out.set([0x64, 0x61, 0x74, 0x61], 36); // "data"
-  view.setUint32(40, wav.dataLength, true);
+  writeCanonicalWavHeader(out, view, wav.numChannels, wav.sampleRate, wav.dataLength);
   out.set(wav.rawBytes.subarray(wav.dataOffset, wav.dataOffset + wav.dataLength), 44);
 
+  return out;
+}
+
+/**
+ * Build a canonical 44-byte mono 16-bit PCM WAV from an `Int16Array` of samples.
+ */
+export function buildCanonicalWav(samples, rate = ATTACH_AUDIO_RATE) {
+  if (!(samples instanceof Int16Array) || samples.length === 0) {
+    throw new Error("samples must be a non-empty Int16Array");
+  }
+  if (!Number.isInteger(rate) || rate < WAV_MIN_SAMPLE_RATE || rate > WAV_MAX_SAMPLE_RATE) {
+    throw new Error(`Unsupported sample rate: ${rate}`);
+  }
+  const dataLength = samples.length * 2;
+  const out = new Uint8Array(44 + dataLength);
+  const view = new DataView(out.buffer);
+  writeCanonicalWavHeader(out, view, 1, rate, dataLength);
+  for (let i = 0; i < samples.length; i++) {
+    view.setInt16(44 + i * 2, samples[i], true);
+  }
   return out;
 }
 

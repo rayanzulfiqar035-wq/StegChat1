@@ -16,10 +16,18 @@ import { fileURLToPath } from "node:url";
 
 import {
   scanPng,
+  scanJpeg,
   scanWav,
+  scanAttachment,
   scanText,
   sanitizeWav,
+  buildCanonicalWav,
   lsbAdvisory,
+  ATTACH_IMAGE_MAX_EDGE,
+  ATTACH_IMAGE_JPEG_QUALITY,
+  ATTACH_INPUT_MAX_BYTES,
+  ATTACH_AUDIO_MAX_SECONDS,
+  ATTACH_AUDIO_RATE,
 } from "../static/js/scanner.js";
 import { embedAudio, extractAudio } from "../static/js/audio_stego.js";
 
@@ -34,10 +42,15 @@ function b64ToU8(b64) {
   return new Uint8Array(Buffer.from(b64, "base64"));
 }
 
-test("B1/B2/B4/B5/B11: scanPng and scanWav match every shared vector in scan_vectors.json", () => {
+test("B1/B2/B4/B5/B11/14A: scanPng, scanJpeg, and scanWav match every vector in scan_vectors.json", () => {
   for (const vec of VECTORS) {
     const bytes = b64ToU8(vec.data_b64);
-    const res = vec.kind === "png" ? scanPng(bytes) : scanWav(bytes);
+    const res =
+      vec.kind === "png"
+        ? scanPng(bytes)
+        : vec.kind === "jpeg"
+        ? scanJpeg(bytes)
+        : scanWav(bytes);
     assert.equal(res.verdict, vec.expected_verdict, `verdict mismatch for ${vec.name}`);
     assert.deepEqual(
       [...res.codes].sort(),
@@ -400,6 +413,270 @@ test("B3: Chrome canvas.toBlob PNG produced by stego.js embed passes scanPng", a
     assert.ok(result.chunkTypes.includes("IHDR"));
     assert.ok(result.chunkTypes.includes("IDAT"));
     assert.ok(result.chunkTypes.includes("IEND"));
+  } finally {
+    ws?.close();
+    chrome?.kill();
+    server.close();
+    await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test("14A A3/edge: scanJpeg handles entropy stuffing, RSTn, ICC checks, and fails closed", () => {
+  const validJpeg = b64ToU8(VECTOR_BY_NAME.get("jpeg_valid_minimal").data_b64);
+  // Insert RST0 (FF D0) and byte-stuffed FF 00 inside entropy data before EOI
+  const withEntropyStuffing = new Uint8Array(validJpeg.length + 4);
+  withEntropyStuffing.set(validJpeg.subarray(0, validJpeg.length - 2), 0);
+  withEntropyStuffing.set([0xff, 0x00, 0xff, 0xd0], validJpeg.length - 2);
+  withEntropyStuffing.set([0xff, 0xd9], validJpeg.length + 2);
+  assert.deepEqual(scanJpeg(withEntropyStuffing), { verdict: "clean", codes: [] });
+
+  // Malformed / null / truncated near-2^16 length fail closed
+  for (const bad of [new Uint8Array(0), new Uint8Array([0xff, 0xd8]), null, new Uint8Array(crypto.randomBytes(64))]) {
+    const res = scanJpeg(bad);
+    assert.equal(res.verdict, "blocked");
+    assert.ok(res.codes.length >= 1);
+  }
+
+  // ICC missing 'acsp' signature at offset 36
+  const validIcc = b64ToU8(VECTOR_BY_NAME.get("jpeg_valid_chrome_icc").data_b64).slice();
+  const iccIdx = Buffer.from(validIcc).indexOf("acsp");
+  assert.ok(iccIdx > 0);
+  validIcc[iccIdx] = 0x58; // 'Xcsp'
+  assert.deepEqual(scanJpeg(validIcc), { verdict: "blocked", codes: ["jpg_bad_segment"] });
+});
+
+test("14A A4: scanAttachment detects format strictly from bytes and rejects mismatches", () => {
+  const validPng = b64ToU8(VECTOR_BY_NAME.get("png_valid_minimal").data_b64);
+  const validJpeg = b64ToU8(VECTOR_BY_NAME.get("jpeg_valid_chrome_icc").data_b64);
+  const validWav = b64ToU8(VECTOR_BY_NAME.get("wav_valid_mono").data_b64);
+
+  // PNG bytes detected regardless of filename/label
+  assert.deepEqual(scanAttachment(validPng, "attach_image"), {
+    verdict: "clean",
+    codes: [],
+    mime: "image/png",
+  });
+  assert.deepEqual(scanAttachment(validJpeg, "attach_image"), {
+    verdict: "clean",
+    codes: [],
+    mime: "image/jpeg",
+  });
+  assert.deepEqual(scanAttachment(validWav, "attach_audio"), {
+    verdict: "clean",
+    codes: [],
+    mime: "audio/wav",
+  });
+
+  // JPEG passed as attach_audio is blocked
+  const jpegAsAudio = scanAttachment(validJpeg, "attach_audio");
+  assert.equal(jpegAsAudio.verdict, "blocked");
+  assert.equal(jpegAsAudio.mime, null);
+
+  // SVG / GIF / arbitrary bytes refused for attach_image
+  const svgBytes = new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
+  const svgRes = scanAttachment(svgBytes, "attach_image");
+  assert.equal(svgRes.verdict, "blocked");
+  assert.equal(svgRes.mime, null);
+
+  const gifBytes = new TextEncoder().encode("GIF89a\x01\x00\x01\x00\x00\x00\x00;");
+  const gifRes = scanAttachment(gifBytes, "attach_image");
+  assert.equal(gifRes.verdict, "blocked");
+  assert.equal(gifRes.mime, null);
+});
+
+test("14A A5: buildCanonicalWav produces clean canonical WAV matching supplied samples and size limits", () => {
+  assert.equal(ATTACH_IMAGE_MAX_EDGE, 1600);
+  assert.equal(ATTACH_IMAGE_JPEG_QUALITY, 0.85);
+  assert.equal(ATTACH_INPUT_MAX_BYTES, 26214400);
+  assert.equal(ATTACH_AUDIO_MAX_SECONDS, 120);
+  assert.equal(ATTACH_AUDIO_RATE, 16000);
+
+  const samples = new Int16Array([0, 1234, -5678, 32767, -32768, 42]);
+  const wav = buildCanonicalWav(samples, ATTACH_AUDIO_RATE);
+  assert.equal(wav.byteLength, 44 + samples.length * 2);
+  assert.deepEqual(scanWav(wav), { verdict: "clean", codes: [] });
+  assert.deepEqual(scanAttachment(wav, "attach_audio"), {
+    verdict: "clean",
+    codes: [],
+    mime: "audio/wav",
+  });
+
+  const dataView = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  for (let i = 0; i < samples.length; i++) {
+    assert.equal(dataView.getInt16(44 + i * 2, true), samples[i]);
+  }
+
+  // Largest possible cleaned audio (120 s @ 16000 Hz mono 16-bit) must stay under MAX_ATTACH_AUDIO_BYTES (4 MiB)
+  const maxAudioBytes = 44 + ATTACH_AUDIO_MAX_SECONDS * ATTACH_AUDIO_RATE * 2;
+  assert.ok(maxAudioBytes < 4194304, `Expected ${maxAudioBytes} < 4194304`);
+});
+
+test("14A A2: Chrome canvas.toBlob('image/jpeg', 0.85) passes scanJpeg and scanAttachment", async (t) => {
+  const chromePath = process.env.CHROME_BIN || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  try {
+    await fs.access(chromePath);
+  } catch {
+    t.skip("Chrome binary not available");
+    return;
+  }
+
+  const mimeTypes = {
+    ".html": "text/html",
+    ".js": "application/javascript",
+    ".mjs": "application/javascript",
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const urlPath = (req.url || "/").split("?")[0];
+    if (urlPath === "/probe.html") {
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end("<!doctype html><meta charset=utf-8><title>A2 Probe</title>");
+      return;
+    }
+    const safePath = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, "");
+    const fullPath = path.join(ROOT_DIR, safePath);
+    if (!fullPath.startsWith(path.join(ROOT_DIR, "static"))) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    try {
+      const content = await fs.readFile(fullPath);
+      const ext = path.extname(fullPath);
+      res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+      res.end(content);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), "stegchat-a2-"));
+  let chrome;
+  let ws;
+  try {
+    chrome = spawn(
+      chromePath,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--remote-debugging-port=0",
+        "--remote-debugging-address=127.0.0.1",
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        `http://127.0.0.1:${port}/probe.html`,
+      ],
+      { windowsHide: true, stdio: "ignore" }
+    );
+
+    let debug;
+    for (let i = 0; i < 60; i++) {
+      try {
+        debug = (await fs.readFile(path.join(profile, "DevToolsActivePort"), "utf8"))
+          .trim()
+          .split("\n");
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    assert.ok(debug, "Chrome debugging endpoint did not start");
+
+    ws = new WebSocket(`ws://127.0.0.1:${debug[0]}${debug[1]}`);
+    await new Promise((res, rej) => {
+      ws.onopen = res;
+      ws.onerror = rej;
+    });
+    let nextId = 0;
+    const pending = new Map();
+    ws.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.id && pending.has(m.id)) {
+        const p = pending.get(m.id);
+        pending.delete(m.id);
+        if (m.error) p.reject(new Error(m.error.message));
+        else p.resolve(m.result);
+      }
+    };
+    const call = (method, params = {}, sessionId) =>
+      new Promise((resolve, reject) => {
+        const id = ++nextId;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params, sessionId }));
+      });
+
+    const { targetInfos } = await call("Target.getTargets");
+    const target = targetInfos.find((ti) => ti.type === "page");
+    const { sessionId } = await call("Target.attachToTarget", {
+      targetId: target.targetId,
+      flatten: true,
+    });
+
+    for (let i = 0; i < 60; i++) {
+      const check = await call(
+        "Runtime.evaluate",
+        {
+          expression:
+            "location.pathname === '/probe.html' && document.readyState === 'complete'",
+          returnByValue: true,
+        },
+        sessionId
+      );
+      if (check.result?.value) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    const evalRes = await call(
+      "Runtime.evaluate",
+      {
+        expression: `(async () => {
+          const { scanJpeg, scanAttachment, ATTACH_IMAGE_JPEG_QUALITY } = await import("/static/js/scanner.js");
+          const canvas = document.createElement("canvas");
+          canvas.width = 256;
+          canvas.height = 256;
+          const ctx = canvas.getContext("2d");
+          const img = ctx.createImageData(256, 256);
+          for (let i = 0; i < img.data.length; i += 4) {
+            img.data[i] = (i * 17) & 255;
+            img.data[i + 1] = (i * 31) & 255;
+            img.data[i + 2] = (i * 13) & 255;
+            img.data[i + 3] = 255;
+          }
+          ctx.putImageData(img, 0, 0);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", ATTACH_IMAGE_JPEG_QUALITY));
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          const scanResult = scanJpeg(bytes);
+          const attachResult = scanAttachment(bytes, "attach_image");
+          const markers = [];
+          let i = 0;
+          while (i < bytes.length) {
+            if (bytes[i] !== 0xff) { i++; continue; }
+            while (i < bytes.length && bytes[i] === 0xff) i++;
+            if (i >= bytes.length) break;
+            const m = bytes[i++];
+            if (m === 0x00 || (m >= 0xd0 && m <= 0xd7)) continue;
+            markers.push("0x" + m.toString(16).toUpperCase());
+            if (m === 0xd8) continue;
+            if (m === 0xd9) break;
+            const len = (bytes[i] << 8) | bytes[i + 1];
+            i += len;
+          }
+          return { scanResult, attachResult, markers, byteLength: bytes.length };
+        })()`,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+      sessionId
+    );
+    assert.equal(evalRes.exceptionDetails, undefined, JSON.stringify(evalRes.exceptionDetails));
+    const result = evalRes.result.value;
+    assert.deepEqual(result.scanResult, { verdict: "clean", codes: [] });
+    assert.deepEqual(result.attachResult, { verdict: "clean", codes: [], mime: "image/jpeg" });
+    assert.ok(result.markers.includes("0xD8"));
+    assert.ok(result.markers.includes("0xD9"));
   } finally {
     ws?.close();
     chrome?.kill();

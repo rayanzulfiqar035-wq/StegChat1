@@ -15,7 +15,8 @@ REASONS = {"http", "socket", "csrf", "invalid payload", "unsupported version", "
            "sender mismatch", "invalid recipient", "invalid timestamp", "invalid base64",
            "message too large", "invalid ephemeral key", "invalid iv", "invalid signature",
            "invalid ciphertext", "invalid PNG", "image too large", "unsafe image", "unsafe audio",
-           "recipient not found", "unauthorized", "queue_full", "storage unavailable", "contact not approved"}
+           "attachment too large", "recipient not found", "unauthorized", "queue_full",
+           "storage unavailable", "contact not approved"}
 
 
 def init_audit(app):
