@@ -33,6 +33,7 @@ from extensions import db, socketio
 from models import PendingMessage, User
 from audit import audit_event
 from contacts import approved_peer_ids, contact_lock, is_approved
+import scanner
 
 # In-memory tracking of active connections per user ID.
 # Maps user_id -> set of active Socket.IO session IDs (sids).
@@ -158,12 +159,27 @@ def _validate_envelope(data: Any, sender: str) -> dict[str, Any]:
             raise EnvelopeError("image too large")
         if not png.startswith(bytes((137,80,78,71,13,10,26,10))):
             raise EnvelopeError("invalid PNG")
+        # SECURITY: read-only structural scan of stego PNG carrier; never decodes
+        # or modifies pixels, and fails closed without leaking scanner reason codes.
+        if (
+            scanner.scan_png(
+                png,
+                max_dim=int(current_app.config["SCAN_MAX_IMAGE_DIM"]),
+                max_pixels=int(current_app.config["SCAN_MAX_IMAGE_PIXELS"]),
+            )["verdict"]
+            != "clean"
+        ):
+            raise EnvelopeError("unsafe image")
     else:
         wav = _decode_b64(data["audio"])
         if len(wav) > limit:
             raise EnvelopeError("audio too large")
         if not (wav.startswith(b"RIFF") and len(wav) >= 12 and wav[8:12] == b"WAVE"):
             raise EnvelopeError("invalid WAV")
+        # SECURITY: read-only structural scan of stego WAV carrier; never decodes
+        # or modifies audio samples, and fails closed without leaking reason codes.
+        if scanner.scan_wav(wav)["verdict"] != "clean":
+            raise EnvelopeError("unsafe audio")
     return {field: data[field] for field in fields}
 
 

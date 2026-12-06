@@ -254,3 +254,31 @@ node --test tests/test_stego.mjs tests/test_text_stego.mjs
 
 The full `python -m pytest -q` suite includes route and offline relay coverage;
 the real Web Crypto relay check requires Node 22+ and skips if Node is absent.
+
+## Upload scanner (Step 13)
+
+StegChat runs a strict, read-only content-validation gate on PNG/WAV stego carriers
+and chat text across three points:
+
+- **Sender browser (`static/js/scanner.js`):** Scans raw PNG covers before pixel
+  decoding, rebuilds WAV covers into a canonical 44-byte header + `data` layout
+  (`sanitizeWav`) before embedding, runs post-embed self-checks, warns on suspicious
+  text indicators or advisory LSB statistics (`cover_lsb_suspicious`), and blocks
+  structurally unsafe files.
+- **Server gate (`scanner.py`, `events.py`):** Runs read-only PNG/WAV structural checks
+  on `stego` and `audio_stego` envelopes after size/magic-byte checks. The server
+  only accepts or rejects (`unsafe image` / `unsafe audio`); it never decodes or edits
+  carrier bytes because the sender's ECDSA signature covers the exact SHA-256 digest.
+- **Receiver browser (`chat.js`, `audio_chat.js`):** Re-scans carrier bytes after
+  signature verification and before any decode, extraction, `blob:` URL, or media
+  element is created, and flags suspicious decrypted text without auto-linking.
+
+This is a **content-validation gate, not an antivirus**: it cannot inspect encrypted
+secrets or ciphertext and cannot detect unknown malware inside a structurally valid
+carrier. See [docs/SCANNER.md](docs/SCANNER.md) for the full rule tables, architecture
+boundaries, and limits, and run the scanner parity tests with:
+
+```powershell
+python -m pytest tests/test_scanner.py tests/test_step13.py -q
+node --test tests/test_scanner.mjs
+```

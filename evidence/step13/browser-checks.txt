@@ -1,0 +1,118 @@
+﻿=== node tests/browser_step13_partd.mjs (exit=0) ===
+PASS D10: Received U+202E renders visible [U+202E] marker and warning banner
+PASS D6: Bidi control and dangerous URL warn before send and allow after confirmation
+PASS D11: Received text with https://example.com produces no <a> elements in DOM
+PASS D12: Text-stego U+200C/U+200D carriers do not trigger text_invisible_char, normal message does
+PASS D1: PNG with trailing ZIP or tEXt chunk blocked with code and zero createImageBitmap calls
+PASS D2: 5000x5000 PNG blocked before createImageBitmap decoding
+PASS D5 (PNG): Suspicious LSB cover warns, requires Send anyway, and sends cleanly
+PASS D7: Injected signed unsafe PNG shows 'unsafe file' + dismiss, no decode/blob/img
+PASS D3: Dirty WAV with LIST+trailing is cleaned, sent, and extracted by Bob
+PASS D4: Final stego PNG and WAV pass post-embed scanner self-check before send
+PASS D9: Valid stego message renders normally (PNG text, WAV <audio> and download link)
+PASS D5 (WAV): Suspicious LSB WAV warns and requires Send anyway confirmation
+PASS D8: Injected signed WAV with LIST chunk shows 'unsafe file' + dismiss, no blob/audio/link
+PASS D13: Order check — bad signature fails before carrier scan, valid signature fails on scan before decode
+PASS No uncaught browser script errors
+
+Step 13 Part D browser checks: 15 passed, 0 failed
+
+=== node tests/browser_step6.mjs (exit=1) ===
+PASS HTTPS certificate verifies against the local CA
+PASS HTTP does not serve the application
+PASS website entry opens login with a registration link and local messaging illustration
+PASS login fits a mobile viewport without horizontal overflow
+PASS two isolated browser sessions load trusted HTTPS with Web Crypto
+PASS sidebar exposes Chat and Stego with the encrypted-send shortcut
+PASS sidebar collapses with accessible state and remains navigable
+PASS connections use WSS
+PASS first initialization uploads exactly once per account
+PASS private identity committed before public-key upload
+PASS IndexedDB private keys are nonextractable CryptoKeys
+PASS all nine browser selfTest cases pass
+PASS phonebook blocks sending to a stranger before encryption
+PASS phonebook request reaches recipient while messaging remains blocked
+PASS recipient acceptance adds both users to their phonebooks
+PASS registered contact without keys explains first-login setup and blocks send
+PASS retry succeeds after contact opens Chat without resetting any identity
+PASS usernames outside the phonebook cannot be selected for sending
+PASS HTTP 401 lookup failure gets a clear explanation
+PASS HTTP 429 lookup failure gets a clear explanation
+PASS contact trust saved under the same account-scoped lookup key
+PASS two browsers exchange readable encrypted messages
+PASS script text is harmless in actual DOM
+PASS new message has distinct eph and IV
+PASS WSS frames contain only ciphertext envelopes, never message text
+PASS text composer shows exact remaining byte capacity at the boundary
+PASS oversized secret disables sending and explains capacity
+PASS emoji cover conflict uses the exact required message
+PASS normal Chat automatically renders cover and labelled secret as harmless text
+PASS text stego uses the unchanged outer envelope without transmitting plaintext
+PASS accepted text stego clears plaintext secret from the composer
+PASS text composer fits a mobile viewport
+PASS captured envelope replay dropped using actual IndexedDB seen store
+PASS eight-day-old signed envelope rejected before rendering
+PASS ten-minute-future signed envelope rejected before rendering
+PASS tampered ciphertext rejected by signature before decryption
+PASS encrypted PNG is queued while recipient is offline before a key reset
+PASS lost identity warns without connecting or automatically resetting
+PASS explicit reset publishes new keys
+PASS old-recipient-key PNG stays pending without rendering or acknowledgment
+PASS decryption rejection explains key reset and asks for a fresh cover
+PASS incoming replacement key is blocked
+PASS unchanged recipient input still detects peer reset before sending
+PASS both directions work after explicit trust
+PASS on-screen contact fingerprint matches peer fingerprint
+PASS immediate recipient switching never reuses the previous contact key
+PASS version-1 migration preserves identities, trust and replay records
+PASS storage abort prevents public upload and socket connection
+PASS upload failure retains nonextractable identity without connecting
+PASS reload retries the same durable identity after upload failure
+PASS temporary receive lookup limit has its own reason and retains the row
+PASS retry after temporary lookup failure decrypts and acknowledges normally
+PASS offline encrypted message is persisted
+PASS reconnect decrypts, renders and deletes the queued row
+PASS rendered message survives a dropped acknowledgment
+PASS redelivery is acknowledged again without duplicate rendering
+PASS tampered delivery is not acknowledged automatically
+PASS explicit dismiss deletes a rejected delivery
+PASS expiry removes undelivered ciphertext
+PASS stego button offers exactly image, audio and text transports
+FAIL audio placeholder clearly disables processing and opens no chat socket
+PASS image page preserves the saved identity and requires a PNG before sending
+PASS image composer refuses a forced submit without a cover instead of sending text
+PASS image composer fits a mobile viewport without horizontal overflow
+PASS mobile sidebar overlays without squeezing the composer
+PASS image composer previews the locally selected PNG
+PASS chat warns above ten percent capacity using UTF-8 bytes
+PASS offline stego is stored unchanged with a null IV and no outer ciphertext fields
+PASS successful stego send clears the attachment and warns to use covers once
+PASS offline recipient login verifies, extracts, decrypts, renders and acknowledges stego
+PASS saved WSS PNG opens normally and changes RGB by at most one level
+PASS independent HKDF/AAD/signature reference decrypts and rejects the positions key as AES
+PASS third account cannot decrypt a captured encrypted PNG
+PASS same-cover crypto uses fresh ephemeral keys, IVs and different positions
+PASS chat blocks accidental cover reuse
+PASS single-byte queued PNG tampering fails signature and is not acknowledged
+PASS JPEG conversion of encrypted PNG is refused
+PASS oversized image gets a clear server rejection
+PASS sender refuses oversized exported PNG before transmission
+PASS encrypted payload above fifty percent is refused
+PASS removing a contact updates the other phonebook and disables sending
+PASS direct encrypted PNG send is rejected after contact removal
+PASS HTTP logout disconnects the live browser socket
+PASS no uncaught browser script errors
+PASS lab shows used capacity, changed channels and PNG download
+PASS lab embed/download/extract returns exact UTF-8 text as harmless DOM text
+PASS PNG changes stay within one RGB level and preserve alpha
+Stego comparison screenshot: C:\Users\ADMIN\AppData\Local\Temp\stegchat-test-audit-UxuPuQ\stego-comparison.png
+PASS wrong key fails cleanly without preserving misleading old output
+PASS all eleven lab self-tests pass, including 100000 unique positions and JPEG rejection
+PASS PNG dimension limits reject undersized and oversized images before decode
+PASS usage above ten percent is visibly warned
+PASS lab refuses payload above fifty percent and clears obsolete download
+PASS lab sends no images, payload text or secret keys to the server and opens no sockets
+PASS strict CSP blocks an inline script in a rendered test template
+PASS real HTTPS responses include CSP, HSTS and nosniff
+PASS browser audit contains account and key events without message content
+Browser acceptance: 95 passed, 1 failed

@@ -48,8 +48,11 @@ Build in this order. Each step must pass its acceptance checks before the next b
 | 10 | [STEP_10_stego_integration.md](./STEP_10_stego_integration.md) | Stego messages inside the chat | 9 |
 | 11 | [STEP_11_tests_and_analysis.md](./STEP_11_tests_and_analysis.md) | Tests, scans, packet and stego analysis | 10 |
 | 12 | [STEP_12_report_and_viva.md](./STEP_12_report_and_viva.md) | README, threat model, demo script, viva prep | 11 |
+| 13 | [STEP_13_file_scanning.md](./STEP_13_file_scanning.md) | Upload scanner: strict structural checks of stego carriers (PNG, WAV) and text, a WAV cover sanitizer, a server gate for carriers, browser hooks | 12 |
+| 14 | [STEP_14_chat_attachments.md](./STEP_14_chat_attachments.md) | Pictures and audio in ordinary chat, end-to-end encrypted, cleaned by the sender and re-scanned by the receiver | 13 |
+| 15 | [STEP_15_security_hardening.md](./STEP_15_security_hardening.md) | Security audit, SQL injection proof and database hardening, remaining fixes, final report | 14 |
 
-If the team skips steps 9 and 10 (stego), everything else still works.
+If the team skips steps 9 and 10 (stego), everything else still works. For Step 10 task 10, "Never decode, resize or re-encode the image" stays true for pixels; read-only chunk-structure checks are allowed on the server (Step 13).
 
 ---
 
@@ -115,6 +118,9 @@ Message life cycle: Alice encrypts and signs in her browser, sends it over WSS. 
 10. Same generic error for wrong username and wrong password.
 11. Validate everything again on the server, whatever the browser already checked.
 12. `.env`, `certs/`, `instance/` and `logs/` are never committed.
+13. Every stego carrier and uploaded file is validated: carriers are scanned by the sender, the server (read-only structural checks only), and the receiver.
+14. Attachments (`attach_image`, `attach_audio`) are cleaned by rebuilding in the sender's browser and re-validated by the receiver before any decode or display.
+15. SQLite foreign keys are enforced; no raw SQL outside the listed constant `PRAGMA` statements (guarded by a test).
 
 ---
 
@@ -133,9 +139,9 @@ Message life cycle: Alice encrypts and signs in her browser, sends it over WSS. 
 | KDF | HKDF-SHA256, salt = 32 zero bytes, info = ASCII label, output 256 bits |
 | KDF labels | `message-encryption` (AES key), `stego-positions` (stego key). Never reuse one derived value for two purposes. |
 | Cipher | AES-256-GCM, 12-byte random IV, 128-bit tag |
-| AES-GCM additional data | UTF-8 of `v1\|<kind>\|<sender>\|<recipient>\|<ts>` |
+| AES-GCM additional data | UTF-8 of `v1\|<kind>\|<sender>\|<recipient>\|<ts>` (for `text`, `stego`, `attach_image`, `attach_audio`, substituting the envelope `kind`) |
 | Signature | ECDSA P-256 with SHA-256, WebCrypto output (64 bytes, r\|\|s) |
-| Signed bytes, text | UTF-8 of `JSON.stringify(["v1","text",sender,recipient,ts,eph,iv,ct])` using the base64 strings exactly as sent |
+| Signed bytes, text and `attach_*` | UTF-8 of `JSON.stringify(["v1",<kind>,sender,recipient,ts,eph,iv,ct])` using the base64 strings exactly as sent (`<kind>` is `"text"`, `"attach_image"`, or `"attach_audio"`) |
 | Signed bytes, stego | UTF-8 of `JSON.stringify(["v1","stego",sender,recipient,ts,eph,sha256_hex_of_png_bytes])` |
 | Binary in JSON | Standard base64 |
 | Timestamp | `ts` = `Date.now()` in milliseconds from the sender. Receiver rejects if older than 7 days or more than 5 minutes in the future. |
@@ -172,6 +178,8 @@ Message life cycle: Alice encrypts and signs in her browser, sends it over WSS. 
 | signature | text | base64 |
 | client_ts | bigint | sender's `ts` |
 | created_at | datetime | server time, used for expiry |
+
+No new columns are added for `attach_image` or `attach_audio` (they store `ct` in `ciphertext` and `iv` in `iv`, like `text`). `PendingMessage.envelope()` must map every supported `kind` explicitly (`text`, `stego`, `audio_stego`, `attach_image`, `attach_audio`) and raise on an unknown kind rather than defaulting to `audio_stego`.
 
 **login_attempts** (added in Step 8): id, username, ip, success, created_at.
 
@@ -227,7 +235,16 @@ Stego:
  "eph":"<base64 raw P-256 public key>","img":"<base64 PNG bytes>","sig":"<base64>"}
 ```
 
-Server-side checks: `sender` equals the session user; `recipient` exists; `v` is 1; `kind` is known; all fields present with correct types; valid base64; size limits from section 14.
+Attachments (`attach_image`, `attach_audio`):
+
+```json
+{"v":1,"kind":"attach_image","sender":"alice","recipient":"bob","ts":1731600000000,
+ "eph":"<base64 raw P-256 public key>","iv":"<base64 12 bytes>","ct":"<base64>","sig":"<base64>"}
+```
+
+`attach_image` and `attach_audio` use the same field set as `text`. `ct` is the AES-256-GCM output (ciphertext plus 16-byte tag) of the cleaned file bytes only (no header, filename, or caption).
+
+Server-side checks: `sender` equals the session user; `recipient` exists; `v` is 1; `kind` is known; all fields present with correct types; valid base64; size and per-pair byte-quota limits from section 14; read-only structural scan for stego carriers.
 
 ---
 
@@ -279,6 +296,11 @@ Never commit `.env`. Commit `.env.example` with names and no real values.
 | `MAX_PENDING_PER_PAIR` | `100` | Max queued messages from one sender to one recipient |
 | `SESSION_MINUTES` | `30` | Session lifetime |
 | `STEGO_LAB` | `0` | Set `1` to enable the `/stego-lab` page |
+| `SCAN_MAX_IMAGE_DIM` | `4096` | Max image width or height accepted by the upload scanner |
+| `SCAN_MAX_IMAGE_PIXELS` | `16777216` | Max total pixels (`width * height`) accepted by the upload scanner |
+| `MAX_ATTACH_IMAGE_BYTES` | `3145728` | Max size (3 MiB) of cleaned plaintext bytes for `attach_image` |
+| `MAX_ATTACH_AUDIO_BYTES` | `4194304` | Max size (4 MiB) of cleaned plaintext bytes for `attach_audio` |
+| `MAX_PENDING_BYTES_PER_PAIR` | `20971520` | Max queued attachment ciphertext bytes (20 MiB) per sender-to-recipient pair |
 
 ---
 

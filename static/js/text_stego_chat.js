@@ -1,5 +1,7 @@
 /** Dedicated text composer; plaintext stays in controls and transient memory only. */
 import { embedText, secretCapacity, validateInputs, COVER_CONFLICT } from "./text_stego.js";
+// SCAN HOOK: scan cover and secret inputs before sending.
+import { scanText, mergeScanCodes } from "./scanner.js";
 
 /** Mount optional composer controls; normal Chat and PNG pages return null. */
 export function createTextStegoComposer(onChange) {
@@ -21,6 +23,7 @@ export function createTextStegoComposer(onChange) {
   const secret = document.getElementById("text-stego-secret");
   const counter = document.getElementById("text-stego-capacity");
   const error = document.getElementById("text-stego-error");
+  let lastScanCodes = [];
 
   function validate() {
     try { validateInputs(cover.value, secret.value); return true; }
@@ -35,6 +38,11 @@ export function createTextStegoComposer(onChange) {
     else if (used > capacity) error.textContent = `Secret is too large for this cover. Maximum: ${capacity} UTF-8 bytes.`;
     else if (!cover.value.trim()) error.textContent = "Enter a non-empty cover text.";
     else if (!secret.value.length) error.textContent = "Enter a non-empty secret message.";
+    // SCAN HOOK: scan both visible cover and hidden secret for spoofing/URL warnings.
+    lastScanCodes = mergeScanCodes(
+      scanText(cover.value, { stegoCarriersExpected: false }).codes,
+      scanText(secret.value, { stegoCarriersExpected: false }).codes
+    );
     onChange();
   }
   cover.addEventListener("input", update);
@@ -44,6 +52,7 @@ export function createTextStegoComposer(onChange) {
   return {
     valid: validate,
     update,
+    scanCodes() { return [...lastScanCodes]; },
     capture() { return secret.value; },
     async prepare(params, snapshot) {
       const text = await embedText({ ...params, cover: params.text, secret: snapshot });

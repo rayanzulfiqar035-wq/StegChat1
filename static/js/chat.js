@@ -2,7 +2,7 @@
 import {
   generateIdentity, exportPublicJwk, fingerprint, fingerprintFromJwks,
   encryptText, encryptStego, encryptAudioStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
-  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, selfTest, sha256Hex,
+  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, selfTest, sha256Hex, fromB64,
 } from "./crypto.js";
 import { loadImage, usage } from "./stego.js";
 import { getIdentity, saveIdentity, getContact, saveContact, hasSeenSignature, markSignatureSeen } from "./keystore.js";
@@ -10,18 +10,29 @@ import { createPhonebook } from "./phonebook.js";
 // TEXT-STEGO HOOK: optional composer and post-decryption extraction.
 import { createTextStegoComposer } from "./text_stego_chat.js";
 import { extractText, assertEnvelopeSize } from "./text_stego.js";
+// SCAN HOOK: carrier and text safety scanner.
+import {
+  scanPng, scanWav, scanText, lsbAdvisory,
+  formatBidiText, mergeScanCodes, createScanBanner, createSendConfirmation,
+} from "./scanner.js";
 
 if (typeof io !== "function") throw new Error("Socket.IO client not loaded");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const element = (id) => document.getElementById(id);
+// SCAN HOOK: shared composer warning/confirmation banner and scan state.
+let coverBlocked = false;
+let coverAdvisoryCodes = [];
+let textScanCodes = [];
+const scanConfirm = createSendConfirmation(() => updateSendButton());
 // TEXT-STEGO HOOK: mount before retaining the message control reference.
-const textStego = createTextStegoComposer(() => updateSendButton());
+const textStego = createTextStegoComposer(() => syncComposerScan({ resetText: true }));
 const currentUsername = element("current-username").textContent.trim().toLowerCase();
 const recipientInput = element("recipient-input");
 const messageInput = element("message-input");
 const sendButton = element("send-btn");
 const coverInput = element("cover-image");
 const chatPanel = document.querySelector(".chat-panel");
+element("chat-status").before(scanConfirm.element);
 const maxStegoBytes = Number(chatPanel.dataset.maxStegoBytes);
 const maxAudioBytes = Number(chatPanel.dataset.maxAudioBytes || 10485760);
 const requiresCover = chatPanel.dataset.requireCover === "true";
@@ -67,42 +78,81 @@ function updateCoverUsage() {
   updateSendButton();
 }
 
+function syncComposerScan({ resetText = false, resetCover = false } = {}) {
+  const nextTextCodes = textStego
+    ? textStego.scanCodes()
+    : scanText(messageInput.value, { stegoCarriersExpected: false }).codes;
+  if (resetCover || (resetText && (nextTextCodes.length > 0 || textScanCodes.length > 0))) {
+    scanConfirm.reset();
+  }
+  textScanCodes = nextTextCodes;
+  scanConfirm.setCodes(mergeScanCodes(coverAdvisoryCodes, textScanCodes));
+  updateSendButton();
+}
+
 function removeCover() {
   ++coverRequest;
   selectedCover = null; coverSize = null; coverLoading = false; coverTooLarge = false;
+  coverBlocked = false; coverAdvisoryCodes = [];
   coverInput.value = "";
   previewCover();
   element("cover-usage").textContent = "";
   element("cover-warning").textContent = "";
-  updateSendButton();
+  syncComposerScan({ resetCover: true });
 }
 
 coverInput.addEventListener("change", async () => {
   const request = ++coverRequest;
   selectedCover = null; coverSize = null; coverTooLarge = false;
+  coverBlocked = false; coverAdvisoryCodes = [];
   previewCover();
   element("cover-usage").textContent = "";
   element("cover-warning").textContent = "";
+  syncComposerScan({ resetCover: true });
   coverLoading = true;
   updateSendButton();
   const file = coverInput.files[0];
   if (!file) { removeCover(); return; }
   try {
+    // SCAN HOOK: scan raw PNG bytes before createImageBitmap/loadImage decodes pixels.
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    if (request !== coverRequest) return;
+    let scan;
+    try { scan = scanPng(rawBytes); }
+    catch { scan = { verdict: "blocked", codes: ["png_truncated"] }; }
+    if (scan.verdict !== "clean") {
+      // SECURITY: blocked PNGs never reach createImageBitmap or preview blob URLs.
+      coverBlocked = true;
+      element("cover-warning").textContent = `Blocked unsafe PNG (${scan.codes.join(", ")}).`;
+      setStatus(`Unsafe PNG blocked (${scan.codes.join(", ")})`, "error");
+      return;
+    }
     const image = await loadImage(file);
     if (request !== coverRequest) return;
+    // SCAN HOOK: advisory LSB check on cover RGBA pixels (never blocks, requires confirmation).
+    const advisory = lsbAdvisory(image.imageData.data, { kind: "png" });
+    coverAdvisoryCodes = advisory.verdict === "suspicious" ? advisory.codes : [];
     selectedCover = file;
     previewCover(file);
     coverSize = { width: image.width, height: image.height };
     updateCoverUsage();
+    syncComposerScan({ resetCover: true });
   } catch {
-    if (request === coverRequest) element("cover-warning").textContent = "Choose an opaque PNG, 256–4096 pixels per side.";
+    if (request === coverRequest) {
+      coverBlocked = true;
+      element("cover-warning").textContent = "Choose an opaque PNG, 256–4096 pixels per side.";
+    }
   } finally {
     if (request === coverRequest) coverLoading = false;
     updateSendButton();
   }
 });
 element("remove-cover").addEventListener("click", removeCover);
-messageInput.addEventListener("input", updateCoverUsage);
+messageInput.addEventListener("input", () => {
+  updateCoverUsage();
+  // SCAN HOOK: scan ordinary and PNG-stego message text on edit.
+  if (!textStego) syncComposerScan({ resetText: true });
+});
 const selectedRecipient = () => recipientInput.value.trim().toLowerCase();
 // SECURITY: stay offline until private identity initialization has completed.
 const socket = io({ transports: ["websocket"], autoConnect: false });
@@ -159,6 +209,8 @@ function deliveryFailure(error) {
       "Check the clocks on both devices. Refresh to retry once the timestamp is valid, or ask the sender to send it again."],
     "not for this user": ["not for this user", "Message is addressed to another account",
       "This account cannot open this delivery."],
+    unsafe_file: ["unsafe file", "Unsafe file blocked",
+      "The received carrier failed safety validation and was not decoded. Dismiss to permanently remove this delivery."],
   };
   const known = Object.hasOwn(failures, error.code) ? failures[error.code]
     : Object.hasOwn(failures, error.message) ? failures[error.message] : null;
@@ -217,9 +269,11 @@ function updateSendButton() {
   sendButton.disabled = !localIdentity || !socket.connected || checkingContact || sending
     || !phonebook.isAccepted(selectedRecipient())
     || (requiresCover && !selectedCover)
-    || coverLoading || coverTooLarge || (coverInput.files.length > 0 && !selectedCover)
+    || coverLoading || coverTooLarge || coverBlocked || (coverInput.files.length > 0 && !selectedCover)
     || !currentRecipientKeyData || currentRecipientKeyData.username !== selectedRecipient()
     || changedContacts.has(selectedRecipient())
+    // SCAN HOOK: unconfirmed suspicious warnings keep Send disabled.
+    || !scanConfirm.confirmed()
     // TEXT-STEGO HOOK: invalid cover/secret never enables sending.
     || (textStego && !textStego.valid());
 }
@@ -246,7 +300,7 @@ function hideAlert() {
   element("security-alert").classList.add("is-hidden");
   element("alert-actions").replaceChildren();
 }
-function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null, audioBlob = null) {
+function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret = null, audioBlob = null, scanWarnings = []) {
   const item = document.createElement("div");
   item.className = `message-item message-item--${isSelf ? "outgoing" : "incoming"}`;
   item.dataset.kind = kind;
@@ -267,18 +321,23 @@ function appendMessage(sender, text, isSelf = false, kind = "text", hiddenSecret
     label.textContent = "Hidden in Audio WAV";
     header.appendChild(label);
   }
+  item.appendChild(header);
+  // SCAN HOOK: show warning banner for suspicious text indicators; never auto-link or apply bidi controls.
+  if (scanWarnings.length > 0) {
+    item.appendChild(createScanBanner(scanWarnings));
+  }
   const body = document.createElement("div");
   body.className = "message-body";
-  // SECURITY: user-supplied text is never parsed as markup.
-  body.textContent = text;
-  item.append(header, body);
+  // SECURITY: user-supplied text is never parsed as markup and bidi controls are made visible.
+  body.textContent = formatBidiText(text);
+  item.appendChild(body);
   // TEXT-STEGO HOOK: recovered plaintext exists only in the rendered DOM.
   if (hiddenSecret !== null) {
     const label = document.createElement("strong");
     label.textContent = "Hidden secret";
     const secret = document.createElement("div");
     secret.className = "message-body text-stego-secret";
-    secret.textContent = hiddenSecret;
+    secret.textContent = formatBidiText(hiddenSecret);
     item.append(label, secret);
   }
 
@@ -526,6 +585,23 @@ async function handleIncoming(payload) {
     setStatus("Duplicate skipped: replayed message");
     return;
   }
+  // SCAN HOOK: scan received carrier bytes after signature verification and before any decode or extraction.
+  if (env.kind === "stego" || env.kind === "audio_stego") {
+    let carrierScan;
+    try {
+      carrierScan = env.kind === "stego"
+        ? scanPng(fromB64(env.img))
+        : scanWav(fromB64(env.audio));
+    } catch {
+      // SECURITY: fail closed on any scanner error.
+      carrierScan = { verdict: "blocked", codes: ["scan_error"] };
+    }
+    if (carrierScan.verdict !== "clean") {
+      const error = new Error("unsafe file");
+      error.code = "unsafe_file";
+      throw error;
+    }
+  }
   let text, audioBlob = null;
   try {
     if (env.kind === "stego") {
@@ -547,7 +623,15 @@ async function handleIncoming(payload) {
   // TEXT-STEGO HOOK: outer trust/signature/timestamp/replay/decrypt already passed.
   const hidden = env.kind === "text" ? await extractText({ text, outerEnv: env,
     ownEcdhPrivateKey: localIdentity.ecdhPrivateKey }) : null;
-  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null, audioBlob);
+  // SCAN HOOK: scan decrypted text; ignore U+200C/U+200D only in the outer string of verified text stego.
+  const outerScan = hidden?.hidden
+    ? scanText(text, { stegoCarriersExpected: true })
+    : scanText(text, { stegoCarriersExpected: false });
+  const secretScan = hidden?.hidden && hidden.secret !== null
+    ? scanText(hidden.secret, { stegoCarriersExpected: false })
+    : { codes: [] };
+  const textWarnings = mergeScanCodes(outerScan.codes, secretScan.codes);
+  appendMessage(env.sender, hidden?.cover ?? text, false, env.kind, hidden?.secret ?? null, audioBlob, textWarnings);
   await markSignatureSeen(hash);
   rejectedDeliveries.get(payload.id)?.remove();
   rejectedDeliveries.delete(payload.id);
@@ -568,9 +652,14 @@ element("chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (sending) return;
   // SECURITY: image sends require a cover, preventing an accidental text send.
-  if ((requiresCover && !selectedCover) || coverLoading || coverTooLarge
+  if ((requiresCover && !selectedCover) || coverLoading || coverTooLarge || coverBlocked
     || (coverInput.files.length && !selectedCover)) {
     setStatus("Choose a valid cover image and keep usage at or below 50%.", "error");
+    return;
+  }
+  // SCAN HOOK: require explicit confirmation for suspicious warnings before encrypting/sending.
+  if (!scanConfirm.confirmed()) {
+    setStatus("Confirm the security warning before sending.", "error");
     return;
   }
   const recipient = selectedRecipient();
@@ -610,6 +699,17 @@ element("chat-form").addEventListener("submit", async (event) => {
     const params = { ownIdentity: identityKeyPairs(identity), recipientEcdhJwk: keys.ecdh_jwk,
       sender: currentUsername, recipient, text };
     const result = cover ? await encryptStego({ ...params, coverBlob: cover, maxStegoBytes }) : null;
+    // SCAN HOOK: self-test the generated stego PNG before emitting over the socket.
+    if (result) {
+      let outScan;
+      try { outScan = scanPng(fromB64(result.envelope.img)); }
+      catch { outScan = { verdict: "blocked", codes: ["png_truncated"] }; }
+      if (outScan.verdict !== "clean") {
+        // SECURITY: fail closed if generated stego PNG fails carrier validation.
+        setStatus(`Generated PNG failed safety check (${outScan.codes.join(", ")}).`, "error");
+        return;
+      }
+    }
     // TEXT-STEGO HOOK: inner encryption precedes the unchanged outer encryptText call.
     const hidden = textStego ? await textStego.prepare(params, hiddenDraft) : null;
     const envelope = result ? result.envelope : await encryptText(hidden ? { ...params, text: hidden.text } : params);
@@ -631,12 +731,14 @@ element("chat-form").addEventListener("submit", async (event) => {
       setStatus(`Message not sent: ${reasons.has(ack?.error) ? ack.error : "server rejected the envelope"}`, "error");
       return;
     }
-    appendMessage(currentUsername, text, true, envelope.kind);
+    const sentWarnings = scanText(text, { stegoCarriersExpected: false }).codes;
+    appendMessage(currentUsername, text, true, envelope.kind, null, null, sentWarnings);
     if (cover && selectedCover === cover) removeCover();
     setStatus("Message sent", "success");
     if (messageInput.value === text) messageInput.value = "";
     // TEXT-STEGO HOOK: clear the secret and refresh capacity after acceptance.
     hidden?.clear();
+    syncComposerScan({ resetText: true, resetCover: true });
     messageInput.focus();
   } catch (error) {
     // TEXT-STEGO HOOK: only module validation messages reach the sender.

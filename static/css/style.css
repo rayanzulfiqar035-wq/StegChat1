@@ -548,3 +548,31 @@ a {
 .stego-previews figure { margin: 1rem 0; min-width: 0; }
 .stego-previews img { width: 100%; height: auto; }
 .stego-output { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Upload scanner warning & confirmation banners */
+.scan-warning-banner,
+.scan-confirm-banner {
+  background-color: color-mix(in srgb, var(--warning) 14%, var(--surface-raised));
+  border: 1px solid var(--warning);
+  border-radius: calc(var(--radius) / 3);
+  color: var(--text);
+  font-size: 0.85rem;
+  padding: 0.45rem 0.7rem;
+  margin: 0.35rem 0;
+}
+
+.scan-confirm-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.scan-confirm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  cursor: pointer;
+}
