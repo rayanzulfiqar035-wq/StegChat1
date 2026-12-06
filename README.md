@@ -182,13 +182,23 @@ implemented; the team's Part B scans and Part C captures remain pending.
 
 ## Security hardening
 
-The app forces HTTPS and sends a strict Content Security Policy, `nosniff`, frame protection, a one-hour development HSTS policy, and a strict-origin referrer policy. Scripts and styles are served locally; inline scripts and styles are blocked.
+The app forces HTTPS and sends a strict Content Security Policy (`default-src 'self'`, no `'unsafe-inline'`, no `'unsafe-eval'`, no wildcards), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` with `frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()`, `Cache-Control: no-store` on `/api/*`, auth forms, and authenticated HTML pages, a one-hour development HSTS policy, and `Referrer-Policy: strict-origin`. Scripts and styles are served locally; inline scripts, inline styles, and `innerHTML` DOM sinks are avoided (`textContent` / DOM APIs only). Session cookies use `Secure`, `HttpOnly`, and `SameSite=Lax`, and all state-changing HTTP routes enforce CSRF (`CSRFProtect`).
 
-HTTP limits are keyed by the connection IP: login submissions 5/minute, registration submissions 10/hour, public-key lookups 30/minute across usernames, and key upload/reset 10/hour combined. Message sends are limited to 30/minute per user across tabs and reconnects. HTTP limits return 429; excess socket sends return `rate_limited`.
+HTTP limits are keyed by the connection IP: login submissions 5/minute, registration submissions 10/hour, public-key lookups 30/minute across usernames, key upload/reset 10/hour combined, `/api/me` 60/minute, and `/api/contacts` 60/minute read / 30/hour write. Message sends are limited to 30/minute per user across tabs and reconnects (with a shared 5/minute cap for `stego`, `audio_stego`, `attach_image`, and `attach_audio`), and `MAX_PENDING_BYTES_PER_PAIR` (20 MiB) bounds queued heavy payloads across all four carrier/attachment kinds. Passwords are capped at 12–256 characters on registration and bounded to 256 characters before Argon2id verification on login. HTTP limits return 429; excess socket sends return `rate_limited`.
 
-Five wrong passwords for a username within 15 minutes start a full 15-minute lock from the fifth failure. Blocked requests keep the generic login error and do not extend the lock. Login-attempt metadata is stored in SQLite, so the account lock survives server restarts. The in-memory HTTP/socket counters reset on restart, as intended for the single-process development server.
+Five wrong passwords for a username within 15 minutes start a full 15-minute lock from the fifth failure. Blocked requests keep the generic login error (`"Invalid username or password."`) and do not extend the lock. Login-attempt metadata is stored in SQLite, so the account lock survives server restarts. The in-memory HTTP/socket counters reset on restart, as intended for the single-process development server.
+
+All database access goes through SQLAlchemy ORM parameterised queries (never string-built SQL), verified by the AST/text guard (`tests/test_sql_safety.py`) and payload suite (`tests/test_sql_injection.py`). SQLite enforces `PRAGMA secure_delete = ON` and `PRAGMA foreign_keys = ON` on every connection (`extensions.py`), and the database file lives untracked under `instance/`.
 
 Security events rotate in `logs/audit.log` (1 MiB per file, three backups). Events include account/key activity, lockouts, rate-limit hits, and rejection reasons. Passwords, hashes, key values, ciphertext and message text are excluded. Error pages and socket errors return generic messages.
+
+### What this does not protect against
+
+- **Unknown malware inside well-formed files:** the scanner is a strict structural content-validation gate, not an antivirus; it cannot detect unknown exploits or malware inside valid `IDAT` pixels, JPEG scans, or 16-bit PCM samples, nor inspect encrypted stego payloads.
+- **Compromised endpoints:** malware, keyloggers, or malicious browser extensions on a user's machine can read decrypted plaintext or capture screen/audio output.
+- **A malicious server serving altered JavaScript:** browsers fetch client scripts from the server on each load; a compromised or malicious server could serve modified JS to capture keys or plaintext (though the app's honest server design holds no keys).
+- **Traffic metadata:** the server and network observers can still see who connects, when messages are sent/acknowledged, and approximate ciphertext/carrier sizes.
+- **In-memory rate limits resetting on restart:** `Flask-Limiter` (`memory://`) and socket rate-limit counters live in single-process memory and reset whenever the server restarts (unlike the SQLite-backed 5-failure login lockout).
 
 ## Standalone steganography lab (Step 9)
 

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
-from flask_login import login_required
+from flask_login import current_user, login_required
 from flask_wtf.csrf import CSRFError
 from werkzeug.exceptions import HTTPException
 from flask_talisman import Talisman
@@ -43,11 +43,34 @@ def create_app(config_class: type[Config] = Config) -> Flask:
              # SECURITY: strict-origin retains the same-origin Referer required
              # by Flask-WTF's HTTPS CSRF check without disclosing URL paths.
              frame_options="DENY", referrer_policy="strict-origin",
+             # SECURITY: disable unused sensitive browser features while keeping
+             # same-origin microphone access for audio stego recording.
+             permissions_policy={
+                 "camera": "()",
+                 "geolocation": "()",
+                 "payment": "()",
+                 "microphone": "(self)",
+                 "browsing-topics": "()",
+             },
              content_security_policy={
                  "default-src": "'self'", "script-src": "'self'", "style-src": "'self'",
                  "img-src": "'self' blob: data:", "media-src": "'self' blob:",
                  "connect-src": app.config["CSP_CONNECT_SRC"],
                  "frame-ancestors": "'none'", "base-uri": "'self'", "form-action": "'self'"})
+
+    @app.after_request
+    def add_security_headers(response):
+        """Attach COOP and no-store caching headers on sensitive responses."""
+        # SECURITY: isolate top-level browsing context from cross-origin openers.
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        # SECURITY: prevent caching of API JSON, authenticated HTML, and auth forms.
+        if not request.path.startswith("/static/") and (
+            request.path.startswith("/api/")
+            or current_user.is_authenticated
+            or request.path in ("/login", "/register")
+        ):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     db.init_app(app)
     login_manager.init_app(app)

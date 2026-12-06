@@ -72,6 +72,7 @@ _TEXT_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "iv", "ct", "si
 _STEGO_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "img", "sig")
 _AUDIO_STEGO_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "audio", "sig")
 _ATTACH_KINDS = ("attach_image", "attach_audio")
+_HEAVY_KINDS = ("stego", "audio_stego", *_ATTACH_KINDS)
 _TEXT_LIKE_KINDS = ("text", "attach_image", "attach_audio")
 _ALL_KINDS = ("text", "stego", "audio_stego", "attach_image", "attach_audio")
 _ATTACH_LIMIT_KEYS = {
@@ -274,7 +275,7 @@ def handle_send_message(data: Any) -> dict[str, Any]:
 
     if (
         isinstance(data, dict)
-        and data.get("kind") in ("stego", "audio_stego", *_ATTACH_KINDS)
+        and data.get("kind") in _HEAVY_KINDS
         and not _send_rate_allowed(current_user.id, "socket_stego_rates", 5)
     ):
         audit_event("rate_limit", current_user.username, reason="socket")
@@ -304,9 +305,16 @@ def handle_send_message(data: Any) -> dict[str, Any]:
                                                   recipient_id=recipient.id).count()
             if count >= current_app.config["MAX_PENDING_PER_PAIR"]:
                 return reject_message("queue_full")
-            if envelope["kind"] in _ATTACH_KINDS:
-                # SECURITY: enforce per-pair queued attachment ciphertext byte quota
-                # under the connection lock so concurrent sends cannot bypass it.
+            if envelope["kind"] in _TEXT_LIKE_KINDS:
+                ciphertext = envelope["ct"]
+            elif envelope["kind"] == "stego":
+                ciphertext = envelope["img"]
+            else:
+                ciphertext = envelope["audio"]
+            if envelope["kind"] in _HEAVY_KINDS:
+                # SECURITY: enforce per-pair queued payload byte quota across all
+                # heavy kinds (attachments and stego carriers) under the connection
+                # lock so concurrent sends cannot exhaust server storage.
                 queued_bytes = (
                     db.session.query(
                         db.func.coalesce(db.func.sum(db.func.length(PendingMessage.ciphertext)), 0)
@@ -314,18 +322,12 @@ def handle_send_message(data: Any) -> dict[str, Any]:
                     .filter(
                         PendingMessage.sender_id == current_user.id,
                         PendingMessage.recipient_id == recipient.id,
-                        PendingMessage.kind.in_(_ATTACH_KINDS),
+                        PendingMessage.kind.in_(_HEAVY_KINDS),
                     )
                     .scalar()
                 )
-                if queued_bytes + len(envelope["ct"]) > int(current_app.config["MAX_PENDING_BYTES_PER_PAIR"]):
+                if queued_bytes + len(ciphertext) > int(current_app.config["MAX_PENDING_BYTES_PER_PAIR"]):
                     return reject_message("queue_full")
-            if envelope["kind"] in _TEXT_LIKE_KINDS:
-                ciphertext = envelope["ct"]
-            elif envelope["kind"] == "stego":
-                ciphertext = envelope["img"]
-            else:
-                ciphertext = envelope["audio"]
             message = PendingMessage(sender_id=current_user.id, recipient_id=recipient.id,
                                      kind=envelope["kind"], ciphertext=ciphertext,
                                      iv=envelope.get("iv"), ephemeral_public_key=envelope["eph"],

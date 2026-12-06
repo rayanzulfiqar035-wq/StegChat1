@@ -1,0 +1,17 @@
+﻿=== DOM sink, Math.random, target=, localStorage/sessionStorage check ===
+static/js/attachments.js:10: * - Decrypted attachment bytes live only in memory and are never persisted to IndexedDB/localStorage/sessionStorage.
+static/js/navigation.js:9:    const saved = localStorage.getItem(preference);
+static/js/navigation.js:20:    try { localStorage.setItem(preference, String(collapsed)); }
+static/js/navigation.js:26:      try { collapsed = localStorage.getItem(preference) === "true"; }
+
+=== Inline script / style= / on*= attribute check ===
+static/js/keystore.js:40:      db.onversionchange = () => { db.close(); dbPromise = null; };
+static/js/keystore.js:43:    request.onerror = () => reject(request.error);
+static/js/keystore.js:57:    tx.onerror = () => reject(tx.error || new Error("Key storage failed"));
+templates/audio_stego.html:153:<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+templates/audio_stego.html:154:<script type="module" src="{{ url_for('static', filename='js/audio_chat.js') }}"></script>
+templates/chat.html:64:<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+templates/chat.html:65:<script type="module" src="{{ url_for('static', filename='js/chat.js') }}"></script>
+templates/stego.html:30:{% block workspace_scripts %}<script type="module" src="{{ url_for('static', filename='js/recommender_ui.js') }}"></script>{% endblock %}
+templates/stego_lab.html:51:<script type="module" src="{{ url_for('static', filename='js/stego_lab.js') }}"></script>
+templates/workspace.html:38:<script type="module" src="{{ url_for('static', filename='js/navigation.js') }}"></script>

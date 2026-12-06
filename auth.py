@@ -50,6 +50,8 @@ _ph = PasswordHasher()
 _DUMMY_HASH: str = _ph.hash("dummy-password-to-prevent-timing-attack")
 
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,32}$")
+# SECURITY: bound password length to prevent multi-megabyte Argon2id DoS under _login_lock.
+_MAX_PASSWORD_LEN = 256
 _login_lock = RLock()
 
 
@@ -120,6 +122,10 @@ class RegisterForm(FlaskForm):
         validators=[
             DataRequired(),
             Length(min=12, message="Password must be at least 12 characters."),
+            Length(
+                max=_MAX_PASSWORD_LEN,
+                message=f"Password must be at most {_MAX_PASSWORD_LEN} characters.",
+            ),
         ],
     )
     confirm = PasswordField(
@@ -201,12 +207,13 @@ def login() -> str:
     form = LoginForm()
     if form.validate_on_submit():
         username = form.username.data.strip().lower()
-        if not _USERNAME_RE.fullmatch(username):
-            # SECURITY: perform full dummy verification and flash the exact same
-            # error for non-conforming/payload usernames as for unknown users,
-            # without writing unvalidated strings into LoginAttempt.
+        if not _USERNAME_RE.fullmatch(username) or len(form.password.data) > _MAX_PASSWORD_LEN:
+            # SECURITY: perform full dummy verification with a bounded string and
+            # flash the exact same error for non-conforming usernames or oversized
+            # passwords, without writing unvalidated strings into LoginAttempt or
+            # running Argon2id on multi-megabyte inputs under _login_lock.
             try:
-                _ph.verify(_DUMMY_HASH, form.password.data)
+                _ph.verify(_DUMMY_HASH, "invalid-login-dummy")
             except (VerifyMismatchError, VerificationError, InvalidHashError):
                 pass
             audit_event("login_failure", username)
