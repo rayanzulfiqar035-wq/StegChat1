@@ -19,13 +19,14 @@ from sqlite3 import Connection as SQLiteConnection
 
 @event.listens_for(Engine, "connect")
 def enable_secure_delete(connection, record):
-    """Overwrite deleted SQLite cells on every newly opened connection."""
+    """Overwrite deleted SQLite cells and enforce foreign keys on every connection."""
     if isinstance(connection, SQLiteConnection):
-        # SECURITY: this constant SQLite connection pragma is the sole SQL
-        # exception; all application data access continues through the ORM.
+        # SECURITY: these constant SQLite connection pragmas are the sole SQL
+        # exceptions; all application data access continues through the ORM.
         cursor = connection.cursor()
         try:
             cursor.execute("PRAGMA secure_delete = ON")
+            cursor.execute("PRAGMA foreign_keys = ON")
         finally:
             cursor.close()
 

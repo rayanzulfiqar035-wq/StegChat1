@@ -7,7 +7,7 @@ from test_step6 import account_hash, app, envelope, login, sockets  # shared fix
 from cleanup import delete_expired_messages, start_cleanup_task
 from config import Config, _env_days
 from extensions import db, socketio
-from models import PendingMessage
+from models import PendingMessage, User
 
 
 def test_offline_delivery_stored_then_acknowledged(app, envelope):
@@ -103,7 +103,7 @@ def test_tiny_fractional_ttl_uses_server_creation_time(app, sockets, envelope, m
         assert db.session.get(PendingMessage, second) is not None
 
 
-def test_secure_delete_on_new_connections_and_startup_expiry(app, tmp_path):
+def test_secure_delete_on_new_connections_and_startup_expiry(app, account_hash, tmp_path):
     from app import create_app
     class DiskConfig(Config):
         TESTING = True
@@ -114,7 +114,12 @@ def test_secure_delete_on_new_connections_and_startup_expiry(app, tmp_path):
         # PRAGMA is deliberately used only for SQLite connection configuration.
         with db.engine.connect() as connection:
             assert connection.exec_driver_sql("PRAGMA secure_delete").scalar() == 1
-        db.session.add(PendingMessage(sender_id=1, recipient_id=2, kind="text",
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+        alice = User(username="alice", password_hash=account_hash)
+        bob = User(username="bob", password_hash=account_hash)
+        db.session.add_all([alice, bob])
+        db.session.flush()
+        db.session.add(PendingMessage(sender_id=alice.id, recipient_id=bob.id, kind="text",
             ciphertext="ciphertext", iv="iv", ephemeral_public_key="public",
             signature="signature", client_ts=1,
             created_at=datetime.now(timezone.utc) - timedelta(days=8)))
@@ -122,6 +127,7 @@ def test_secure_delete_on_new_connections_and_startup_expiry(app, tmp_path):
         db.engine.dispose()
         with db.engine.connect() as connection:
             assert connection.exec_driver_sql("PRAGMA secure_delete").scalar() == 1
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
     disk = create_app(DiskConfig)
     with disk.app_context():
         assert PendingMessage.query.count() == 0

@@ -141,8 +141,10 @@ class RegisterForm(FlaskForm):
 class LoginForm(FlaskForm):
     """Login form with username and password."""
 
-    username = StringField("Username", validators=[DataRequired(), Length(min=3, max=32),
-                          Regexp(r"^[A-Za-z0-9_]{3,32}$")])
+    # SECURITY: do not reject malformed usernames with distinct WTForms field
+    # errors; validate format inside login() so all failed logins share one
+    # generic message and dummy-hash verification path.
+    username = StringField("Username", validators=[DataRequired()])
     password = PasswordField("Password", validators=[DataRequired()])
     submit = SubmitField("Log in")
 
@@ -199,6 +201,17 @@ def login() -> str:
     form = LoginForm()
     if form.validate_on_submit():
         username = form.username.data.strip().lower()
+        if not _USERNAME_RE.fullmatch(username):
+            # SECURITY: perform full dummy verification and flash the exact same
+            # error for non-conforming/payload usernames as for unknown users,
+            # without writing unvalidated strings into LoginAttempt.
+            try:
+                _ph.verify(_DUMMY_HASH, form.password.data)
+            except (VerifyMismatchError, VerificationError, InvalidHashError):
+                pass
+            audit_event("login_failure", username)
+            flash("Invalid username or password.", "error")
+            return render_template("login.html", form=form)
         user = authenticate(username, form.password.data)
         if user:
             # Mark the session permanent so PERMANENT_SESSION_LIFETIME applies.
