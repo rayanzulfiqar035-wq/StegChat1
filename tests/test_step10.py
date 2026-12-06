@@ -6,13 +6,14 @@ from test_step6 import account_hash, app, envelope, login, sockets
 from test_step8 import hardened
 from extensions import db, socketio
 from models import PendingMessage
+from tests.carriers import make_png
 
-PNG = bytes((137,80,78,71,13,10,26,10))
+VALID_PNG = make_png(1, 1)
 
 
 @pytest.fixture
 def stego(envelope):
-    return {k: v for k, v in {**envelope, "kind": "stego", "img": base64.b64encode(PNG + bytes(56)).decode()}.items() if k not in ("iv", "ct")}
+    return {k: v for k, v in {**envelope, "kind": "stego", "img": base64.b64encode(VALID_PNG).decode()}.items() if k not in ("iv", "ct")}
 
 
 def test_offline_stego_preserved_exactly_and_owned_ack(app, stego):
@@ -34,12 +35,11 @@ def test_offline_stego_preserved_exactly_and_owned_ack(app, stego):
 
 def test_exact_decoded_png_limit_and_no_pixel_processing(app, sockets, stego):
     _, _, alice, bob = sockets
-    app.config["MAX_STEGO_BYTES"] = 64
+    app.config["MAX_STEGO_BYTES"] = len(VALID_PNG)
     assert alice.emit("send_message", stego, callback=True)["ok"]
     assert bob.get_received()[0]["args"]["img"] == stego["img"]
-    # Not a decodable PNG: magic/size validation is deliberately the only image
-    # inspection on the server. Browser signature and PNG checks remain required.
-    oversize = {**stego, "img": base64.b64encode(PNG + bytes(57)).decode()}
+    # Boundary + 1 byte: size check runs before structural PNG scanning.
+    oversize = {**stego, "img": base64.b64encode(VALID_PNG + b"\x00").decode()}
     assert alice.emit("send_message", oversize, callback=True) == {"ok": False, "error": "image too large"}
     assert bob.get_received() == []
     assert socketio.server.eio.max_http_buffer_size >= 5_000_000

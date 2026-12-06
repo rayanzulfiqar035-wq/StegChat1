@@ -5,28 +5,9 @@ import pytest
 from test_step6 import account_hash, app, envelope, login, sockets
 from extensions import db, socketio
 from models import PendingMessage
+from tests.carriers import make_wav
 
-# Minimal valid 16-bit PCM WAV (44 bytes header + 1000 16-bit samples = 2044 bytes total)
-def make_valid_wav_bytes(sample_count=1000):
-    data_size = sample_count * 2
-    total_riff = 36 + data_size
-    header = bytearray(44)
-    header[0:4] = b"RIFF"
-    header[4:8] = total_riff.to_bytes(4, "little")
-    header[8:12] = b"WAVE"
-    header[12:16] = b"fmt "
-    header[16:20] = (16).to_bytes(4, "little")
-    header[20:22] = (1).to_bytes(2, "little") # PCM
-    header[22:24] = (1).to_bytes(2, "little") # 1 channel
-    header[24:28] = (44100).to_bytes(4, "little") # sample rate
-    header[28:32] = (88200).to_bytes(4, "little") # byte rate
-    header[32:34] = (2).to_bytes(2, "little") # block align
-    header[34:36] = (16).to_bytes(2, "little") # bits per sample
-    header[36:40] = b"data"
-    header[40:44] = data_size.to_bytes(4, "little")
-    return bytes(header) + bytes(data_size)
-
-WAV = make_valid_wav_bytes(100)
+WAV = make_wav(100)
 
 
 @pytest.fixture
@@ -65,7 +46,7 @@ def test_audio_stego_size_limit_and_wav_validation(app, sockets, audio_stego):
     assert alice.emit("send_message", audio_stego, callback=True)["ok"]
     assert bob.get_received()[0]["args"]["audio"] == audio_stego["audio"]
 
-    oversize_wav = make_valid_wav_bytes(150)
+    oversize_wav = make_wav(150)
     oversize = {**audio_stego, "audio": base64.b64encode(oversize_wav).decode()}
     assert alice.emit("send_message", oversize, callback=True) == {"ok": False, "error": "audio too large"}
     assert bob.get_received() == []
