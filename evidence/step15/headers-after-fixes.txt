@@ -1,0 +1,218 @@
+﻿=== GET / (unauthenticated) ===
+HTTP/1.1 302 FOUND
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 199
+Location: /login
+Cross-Origin-Opener-Policy: same-origin
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Connection: close
+
+=== GET /login (unauthenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 3492
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /register (unauthenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 3560
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /static/css/style.css (unauthenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Content-Disposition: inline; filename=style.css
+Content-Type: text/css; charset=utf-8
+Content-Length: 12172
+Last-Modified: Sun, 06 Dec 2026 07:51:02 GMT
+Cache-Control: no-cache
+ETag: "1796543462.254191-12172-663098486"
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Accept-Ranges: bytes
+Cross-Origin-Opener-Policy: same-origin
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Connection: close
+
+=== GET /api/me (unauthenticated) ===
+HTTP/1.1 401 UNAUTHORIZED
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:34 GMT
+Content-Type: application/json
+Content-Length: 36
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Connection: close
+
+=== GET /chat (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 12100
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /stego (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 10899
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /stego/image (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 11492
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /stego/audio (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 16430
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /stego/text (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: text/html; charset=utf-8
+Content-Length: 12767
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /api/me (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: application/json
+Content-Length: 38
+Cross-Origin-Opener-Policy: same-origin
+Cache-Control: no-store
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+
+=== GET /api/contacts (authenticated) ===
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.14.7
+Date: Sun, 06 Dec 2026 11:02:35 GMT
+Content-Type: application/json
+Content-Length: 16
+Cache-Control: no-store
+Cross-Origin-Opener-Policy: same-origin
+Permissions-Policy: camera=(), geolocation=(), payment=(), microphone=(self), browsing-topics=()
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' wss://localhost:5000 wss://127.0.0.1:5000; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Strict-Transport-Security: max-age=3600
+Referrer-Policy: strict-origin
+Vary: Cookie
+Set-Cookie: session=<redacted>; Expires=Sun, 06 Dec 2026 11:32:35 GMT; Secure; HttpOnly; Path=/; SameSite=Lax
+Connection: close
+

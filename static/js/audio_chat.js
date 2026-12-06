@@ -624,7 +624,8 @@ function showAlert(title, message, actions = []) {
   element("alert-title").textContent = title;
   element("alert-message").textContent = message;
   const actionsEl = element("alert-actions");
-  actionsEl.innerHTML = "";
+  // SECURITY: clear action buttons using DOM API rather than raw HTML assignment.
+  actionsEl.replaceChildren();
   for (const action of actions) {
     const btn = document.createElement("button");
     btn.type = "button";

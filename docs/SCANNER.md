@@ -14,13 +14,21 @@ All structural parsers **fail closed**: any unexpected error or malformed length
 
 ## 2. Honest Security Limits
 
-This module is a **strict content-validation gate**, **not an antivirus**:
+This module is a **strict content-validation gate**, **not an antivirus**.
 
-1. **No antivirus / malware scanning:** It does not run malware signatures, YARA rules, ClamAV, or behavioral heuristics.
-2. **Cannot scan encrypted secrets or ciphertext:** On the server, `text` envelopes are AES-256-GCM ciphertext and the hidden payload inside `stego` / `audio_stego` carriers is encrypted before embedding. The server holds no decryption keys and cannot inspect the secret message.
-3. **Cannot detect unknown malware or zero-days inside well-formed files:** A file that satisfies all PNG chunk rules or canonical 16-bit PCM WAV layout rules is marked `"clean"`, even if its compressed `IDAT` stream targets a previously unknown decoder bug in a browser's image library or carries arbitrary audio noise.
-4. **Server never repairs or re-encodes:** The server only accepts or rejects carriers; it never strips chunks, trims trailing bytes, or decodes pixels/samples.
-5. **Advisory LSB statistic is heuristic only:** `cover_lsb_suspicious` uses a pairs-of-values $\chi^2$ check on the sender side. At low payload fill or with certain cover textures it cannot reliably distinguish clean covers from embedded ones, so it is advisory only and never blocks.
+### What this does not protect against
+
+1. **Unknown malware inside well-formed files:** No antivirus signatures, YARA rules, ClamAV, or behavioral heuristics are run. A file that satisfies all PNG chunk rules, JPEG segment rules, or canonical 16-bit PCM WAV layout rules is marked `"clean"`, even if its compressed `IDAT` stream, JPEG scan, or PCM samples target a previously unknown decoder bug.
+2. **Encrypted secrets or ciphertext:** On the server, `text` and `attach_*` envelopes are AES-256-GCM ciphertext, and the hidden payload inside `stego` / `audio_stego` carriers is encrypted before embedding. The server holds no decryption keys and cannot inspect the secret message.
+3. **Compromised endpoints:** Malware or malicious extensions on the sender's or recipient's device can read plaintext or media before encryption or after decryption.
+4. **A malicious server serving altered JavaScript:** Because the browser downloads `static/js/*.js` from the server, a malicious server could serve modified front-end code that bypasses client checks or exfiltrates plaintext.
+5. **Traffic metadata:** The server still observes sender/recipient identities, connection timing, message counts, and approximate payload sizes.
+6. **In-memory rate limits resetting on restart:** Socket and `Flask-Limiter` (`memory://`) rate-limit counters reset on server restart (unlike the SQLite-backed login lockout).
+
+### Additional design constraints
+
+- **Server never repairs or re-encodes:** The server only accepts or rejects carriers; it never strips chunks, trims trailing bytes, or decodes pixels/samples.
+- **Advisory LSB statistic is heuristic only:** `cover_lsb_suspicious` uses a pairs-of-values $\chi^2$ check on the sender side. At low payload fill or with certain cover textures it cannot reliably distinguish clean covers from embedded ones, so it is advisory only and never blocks.
 
 ---
 
@@ -157,7 +165,7 @@ Defined in [`config.py`](../config.py) and [`.env.example`](../.env.example):
 
 Ordinary chat attachments (`attach_image` and `attach_audio`) use the same end-to-end encrypted envelope shape as `text` (`eph`, `iv`, `ct`, `sig`), with the envelope `kind` bound into both the ECDSA signature (`["v1", kind, sender, recipient, ts, eph, iv, ct]`) and AES-256-GCM additional authenticated data (`v1|<kind>|<sender>|<recipient>|<ts>`). Because `ct` is AES-GCM ciphertext of the raw cleaned file bytes (with no filename, caption, or header), **the server is blind by design**:
 
-- **Server (`events.py`, `models.py`, `audit.py`, `config.py`):** The server never sees plaintext file bytes and must never attempt to inspect or decrypt `ct`. It enforces only envelope schema, exact `iv` length (16 base64 chars / 12 bytes), strict base64 bounds (`17 <= decoded_len <= kind_limit + 16`, returning `attachment too large` when exceeded), per-pair message count (`MAX_PENDING_PER_PAIR`) and queued attachment byte quota (`MAX_PENDING_BYTES_PER_PAIR`, returning `queue_full`), and the strict socket rate-limit bucket shared with stego kinds.
+- **Server (`events.py`, `models.py`, `audit.py`, `config.py`):** The server never sees plaintext file bytes and must never attempt to inspect or decrypt `ct`. It enforces only envelope schema, exact `iv` length (16 base64 chars / 12 bytes), strict base64 bounds (`17 <= decoded_len <= kind_limit + 16`, returning `attachment too large` when exceeded), per-pair message count (`MAX_PENDING_PER_PAIR`) and queued heavy-payload byte quota (`MAX_PENDING_BYTES_PER_PAIR`, covering `attach_image`, `attach_audio`, `stego`, and `audio_stego`, returning `queue_full`), and the strict socket rate-limit bucket shared with stego kinds.
 - **Sender browser (`static/js/attachments.js`):** Before encryption, the honest sender cleans the file by rebuilding it from pixels or PCM samples:
   - **Images (`prepareImageAttachment`):** Enforces `ATTACH_INPUT_MAX_BYTES` (25 MiB), identifies PNG or JPEG strictly from magic bytes (refusing SVG, GIF, WebP, BMP, HEIC), scans the raw input with `scanPng` or `scanJpeg(..., { allowInputExif: true })` **before** calling `createImageBitmap` (preventing decompression bombs), applies camera orientation (`imageOrientation: "from-image"`), downscales the longest edge to `ATTACH_IMAGE_MAX_EDGE` (`1600`), re-encodes via Canvas (`image/png` only when a PNG has transparency, otherwise `image/jpeg` at quality `0.85`, shrinking by 25% up to 3 times if above `MAX_ATTACH_IMAGE_BYTES` = 3 MiB), and self-tests the output with `scanAttachment`. Rebuilding via Canvas drops all EXIF/GPS metadata, comments, and trailing bytes.
   - **Audio (`prepareAudioAttachment`):** Enforces `ATTACH_INPUT_MAX_BYTES` (25 MiB), decodes any browser-supported audio format via `AudioContext.decodeAudioData` inside `try/catch`, enforces `ATTACH_AUDIO_MAX_SECONDS` (120 s), mixes to mono and resamples to `ATTACH_AUDIO_RATE` (16000 Hz) via `OfflineAudioContext`, clamps to signed 16-bit PCM, builds a canonical 44-byte WAV via `buildCanonicalWav`, checks `MAX_ATTACH_AUDIO_BYTES` (4 MiB), and self-tests with `scanWav`.

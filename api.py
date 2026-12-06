@@ -196,6 +196,7 @@ def _validate_ec_public_jwk(jwk: Any) -> dict[str, str]:
 
 
 @api_bp.get("/me")
+@limiter.limit("60 per minute")
 @login_required
 def get_me() -> Any:
     """Return the current user's profile and key status."""
