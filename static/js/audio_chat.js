@@ -5,11 +5,16 @@
 import {
   generateIdentity, exportPublicJwk, fingerprint, fingerprintFromJwks,
   encryptAudioStego, assertMessageEnvelope, verifyMessageSignature, assertTimestamp,
-  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, importPeerEcdh, sha256Hex,
+  signatureHash, decryptText, decryptStego, decryptAudioStego, importPeerEcdsa, importPeerEcdh, sha256Hex, fromB64,
 } from "./crypto.js";
 import { parseWav, capacityBits, audioUsage, extractAudio } from "./audio_stego.js";
 import { getIdentity, saveIdentity, getContact, saveContact, hasSeenSignature, markSignatureSeen } from "./keystore.js";
 import { createPhonebook } from "./phonebook.js";
+// SCAN HOOK: WAV sanitizer, carrier/text scanners, and warning helpers.
+import {
+  scanPng, scanWav, scanText, sanitizeWav, lsbAdvisory,
+  formatBidiText, mergeScanCodes, createScanBanner, createSendConfirmation,
+} from "./scanner.js";
 
 if (typeof io !== "function") throw new Error("Socket.IO client not loaded");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -37,6 +42,11 @@ let audioPreviewUrl = null;
 let audioTooLarge = false;
 let audioLoading = false;
 let audioRequest = 0;
+// SCAN HOOK: audio/text scan state and confirmation control.
+let audioBlocked = false;
+let coverCleaned = false;
+let audioAdvisoryCodes = [];
+let textScanCodes = [];
 
 let mediaRecorder = null;
 let audioChunks = [];
@@ -97,6 +107,9 @@ function previewAudio(file = null, buffer = null, info = null) {
   element("spec-samples").textContent = info.totalSamples.toLocaleString();
   const maxPayloadBytes = Math.floor(info.totalSamples * 0.10 / 8) - 4;
   element("spec-capacity").textContent = `${maxPayloadBytes.toLocaleString()} bytes max payload (10%)`;
+  element("audio-capacity-details").textContent = coverCleaned
+    ? "Cover cleaned: non-audio chunks and trailing bytes removed."
+    : "";
 
   updateAudioUsage();
 }
@@ -150,9 +163,12 @@ function removeAudio() {
   parsedWavInfo = null;
   audioTooLarge = false;
   audioLoading = false;
+  audioBlocked = false;
+  coverCleaned = false;
+  audioAdvisoryCodes = [];
   audioCoverInput.value = "";
   previewAudio(null);
-  updateSendButton();
+  syncAudioComposerScan({ resetAudio: true });
 }
 
 removeAudioButton.addEventListener("click", removeAudio);
@@ -163,23 +179,47 @@ audioCoverInput.addEventListener("change", async () => {
   if (!file) { removeAudio(); return; }
 
   audioLoading = true;
-  updateSendButton();
-  setStatus("Validating WAV header...");
+  audioBlocked = false;
+  coverCleaned = false;
+  audioAdvisoryCodes = [];
+  syncAudioComposerScan({ resetAudio: true });
+  setStatus("Validating and cleaning WAV header...");
 
   try {
     const buffer = await file.arrayBuffer();
     if (req !== audioRequest) return;
-    const info = parseWav(buffer);
-    selectedAudioFile = file;
-    selectedAudioBuffer = buffer;
+    // SCAN HOOK: sanitize WAV to canonical 44-byte header + data before preview or embed.
+    let rawScan;
+    try { rawScan = scanWav(buffer); }
+    catch { rawScan = { verdict: "blocked", codes: ["wav_bad_header"] }; }
+    const sanitized = sanitizeWav(buffer);
+    const cleanScan = scanWav(sanitized);
+    if (cleanScan.verdict !== "clean") {
+      throw new Error(`Unsafe WAV blocked (${cleanScan.codes.join(", ")}).`);
+    }
+    coverCleaned = sanitized.byteLength !== buffer.byteLength || rawScan.verdict !== "clean";
+    const cleanFile = new File([sanitized], file.name, { type: "audio/wav" });
+    const info = parseWav(sanitized.buffer);
+    const advisory = lsbAdvisory(sanitized, { kind: "wav" });
+    audioAdvisoryCodes = advisory.verdict === "suspicious" ? advisory.codes : [];
+    selectedAudioFile = cleanFile;
+    selectedAudioBuffer = sanitized.buffer;
     parsedWavInfo = info;
-    previewAudio(file, buffer, info);
-    setStatus("16-bit PCM WAV loaded successfully.", "success");
+    previewAudio(cleanFile, sanitized.buffer, info);
+    syncAudioComposerScan({ resetAudio: true });
+    setStatus(
+      coverCleaned
+        ? "Cover WAV cleaned (non-audio chunks and trailing bytes removed)."
+        : "16-bit PCM WAV loaded successfully.",
+      "success"
+    );
   } catch (err) {
     if (req === audioRequest) {
       removeAudio();
+      audioBlocked = true;
       element("audio-warning").textContent = err.message || "Invalid audio: must be a 16-bit linear PCM WAV file.";
       setStatus("Invalid WAV file", "error");
+      updateSendButton();
     }
   } finally {
     if (req === audioRequest) {
@@ -240,16 +280,26 @@ async function startRecording() {
         stream.getTracks().forEach((track) => track.stop());
         audioContext.close();
 
-        // Build valid WAV byte buffer
-        const wavBuffer = buildWavBuffer(Int16Array.from(pcmSamples), audioContext.sampleRate);
-        const wavBlob = new Blob([wavBuffer], { type: "audio/wav" });
+        // Build valid WAV byte buffer and pass through canonical sanitizer + scanner
+        const rawWavBuffer = buildWavBuffer(Int16Array.from(pcmSamples), audioContext.sampleRate);
+        const sanitized = sanitizeWav(rawWavBuffer);
+        if (scanWav(sanitized).verdict !== "clean") {
+          element("audio-warning").textContent = "Recorded WAV failed safety validation.";
+          return;
+        }
+        const wavBlob = new Blob([sanitized], { type: "audio/wav" });
         const wavFile = new File([wavBlob], `recorded_${Date.now()}.wav`, { type: "audio/wav" });
 
-        const info = parseWav(wavBuffer);
+        const info = parseWav(sanitized.buffer);
+        const advisory = lsbAdvisory(sanitized, { kind: "wav" });
+        audioBlocked = false;
+        coverCleaned = false;
+        audioAdvisoryCodes = advisory.verdict === "suspicious" ? advisory.codes : [];
         selectedAudioFile = wavFile;
-        selectedAudioBuffer = wavBuffer;
+        selectedAudioBuffer = sanitized.buffer;
         parsedWavInfo = info;
-        previewAudio(wavFile, wavBuffer, info);
+        previewAudio(wavFile, sanitized.buffer, info);
+        syncAudioComposerScan({ resetAudio: true });
         setStatus("Recorded audio converted to 16-bit PCM WAV.", "success");
       }
     };
@@ -297,12 +347,15 @@ messageInput.addEventListener("input", () => {
   const len = messageInput.value.length;
   messageCounter.textContent = `${len} / 2,000`;
   updateAudioUsage();
+  // SCAN HOOK: scan secret message text on edit.
+  syncAudioComposerScan({ resetText: true });
 });
 
 clearMessageButton.addEventListener("click", () => {
   messageInput.value = "";
   messageCounter.textContent = "0 / 2,000";
   updateAudioUsage();
+  syncAudioComposerScan({ resetText: true });
 });
 
 // Chat & Socket.IO integration
@@ -317,6 +370,18 @@ let sending = false;
 let recipientTimer;
 let incomingQueue = Promise.resolve();
 const rejectedDeliveries = new Map();
+const scanConfirm = createSendConfirmation(() => updateSendButton());
+element("chat-status").before(scanConfirm.element);
+
+function syncAudioComposerScan({ resetText = false, resetAudio = false } = {}) {
+  const nextTextCodes = scanText(messageInput.value, { stegoCarriersExpected: false }).codes;
+  if (resetAudio || (resetText && (nextTextCodes.length > 0 || textScanCodes.length > 0))) {
+    scanConfirm.reset();
+  }
+  textScanCodes = nextTextCodes;
+  scanConfirm.setCodes(mergeScanCodes(audioAdvisoryCodes, textScanCodes));
+  updateSendButton();
+}
 
 const phonebook = createPhonebook({
   socket,
@@ -336,9 +401,10 @@ const phonebook = createPhonebook({
 function updateSendButton() {
   const recipient = selectedRecipient();
   const hasText = Boolean(messageInput.value.trim());
-  const hasValidAudio = Boolean(selectedAudioFile && parsedWavInfo && !audioTooLarge && !audioLoading);
+  const hasValidAudio = Boolean(selectedAudioFile && parsedWavInfo && !audioTooLarge && !audioLoading && !audioBlocked);
   const contactOk = phonebook.isAccepted(recipient) && !changedContacts.has(recipient);
-  sendButton.disabled = sending || !localIdentity || !socket.connected || !contactOk || !hasText || !hasValidAudio;
+  sendButton.disabled = sending || !localIdentity || !socket.connected || !contactOk || !hasText || !hasValidAudio
+    || !scanConfirm.confirmed();
 }
 
 function setStatus(message, type = "") {
@@ -355,7 +421,82 @@ async function acknowledge(id) {
   });
 }
 
-function appendMessage(sender, text, isSelf = false, kind = "audio_stego", audioBlob = null) {
+function deliveryFailure(error) {
+  // SECURITY: fixed explanations only; never display a payload or raw error.
+  const failures = {
+    decryption_failed: ["could not decrypt with this browser's keys", "Message could not be decrypted",
+      "This browser could not open the message with its current keys. If your keys were reset after it was sent, ask the sender to send it again."],
+    lookup_limited: ["public-key lookup temporarily limited", "Public-key lookup temporarily limited",
+      "Wait a minute, then refresh this page to retry the delivery."],
+    session_expired: ["session expired", "Sign in again to receive this message",
+      "Your session has expired. Sign in again in this browser, then reopen Audio Stego."],
+    keys_missing: ["sender keys unavailable", "Sender's public keys are unavailable",
+      "Ask the sender to open Chat and finish setting up their keys, then refresh this page."],
+    "contact not approved": ["contact not approved", "Sender is not an approved contact",
+      "Add the sender through your phonebook and accept the contact request before receiving their messages."],
+    "sender key requires explicit trust": ["sender key requires explicit trust", "Sender's key needs your approval",
+      "Compare fingerprints with the sender through a separate trusted channel. If the change is expected, use Trust new key above, then refresh this page to retry."],
+    "bad signature": ["bad signature", "Sender's signature could not be verified",
+      "The message may have changed or been signed with an older sender key. Compare fingerprints and ask the sender to send it again."],
+    "message too old": ["message too old", "Message is too old to accept",
+      "This message is outside the seven-day acceptance window. Ask the sender to send it again."],
+    "timestamp in the future": ["timestamp in the future", "Message timestamp is in the future",
+      "Check the clocks on both devices. Refresh to retry once the timestamp is valid, or ask the sender to send it again."],
+    "not for this user": ["not for this user", "Message is addressed to another account",
+      "This account cannot open this delivery."],
+    unsafe_file: ["unsafe file", "Unsafe file blocked",
+      "The received carrier failed safety validation and was not decoded. Dismiss to permanently remove this delivery."],
+  };
+  const known = Object.hasOwn(failures, error.code) ? failures[error.code]
+    : Object.hasOwn(failures, error.message) ? failures[error.message] : null;
+  const [reason, title, detail] = known || [
+    "validation or decryption failed", "Message delivery could not be completed",
+    "Check your connection and browser storage, then refresh this page to retry. If the problem continues, ask the sender to send it again.",
+  ];
+  return { reason, title, detail };
+}
+
+function showRejectedDelivery(id, failure) {
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  const existing = rejectedDeliveries.get(id);
+  if (existing) {
+    existing.querySelector(".rejected-title").textContent = failure.title;
+    existing.querySelector(".rejected-detail").textContent = failure.detail;
+    return;
+  }
+  const notice = document.createElement("div");
+  notice.className = "rejected-delivery";
+  notice.dataset.deliveryId = String(id);
+  const title = document.createElement("strong");
+  title.className = "rejected-title";
+  title.textContent = failure.title;
+  const detail = document.createElement("p");
+  detail.className = "rejected-detail";
+  detail.textContent = failure.detail;
+  const label = document.createElement("p");
+  label.className = "rejected-retention";
+  label.textContent = "The encrypted delivery remains pending. Dismissing permanently removes this delivery.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn--ghost btn--small";
+  button.textContent = "Dismiss rejected message";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    // SECURITY: rejected content is removed only by this explicit user action.
+    if (await acknowledge(id)) {
+      notice.remove();
+      rejectedDeliveries.delete(id);
+    } else {
+      button.disabled = false;
+      setStatus("Could not confirm dismissal. Reconnect to check pending messages.", "error");
+    }
+  });
+  notice.append(title, detail, label, button);
+  element("messages-list").appendChild(notice);
+  rejectedDeliveries.set(id, notice);
+}
+
+function appendMessage(sender, text, isSelf = false, kind = "audio_stego", audioBlob = null, scanWarnings = []) {
   const item = document.createElement("div");
   item.className = `message-item message-item--${isSelf ? "outgoing" : "incoming"}`;
   item.dataset.kind = kind;
@@ -370,11 +511,18 @@ function appendMessage(sender, text, isSelf = false, kind = "audio_stego", audio
   label.className = "muted";
   label.textContent = kind === "audio_stego" ? "Hidden in 16-bit WAV" : (kind === "stego" ? "Hidden in PNG" : "Encrypted text");
   header.appendChild(label);
+  item.appendChild(header);
+
+  // SCAN HOOK: display warning banner for suspicious text indicators.
+  if (scanWarnings.length > 0) {
+    item.appendChild(createScanBanner(scanWarnings));
+  }
 
   const body = document.createElement("div");
   body.className = "message-body";
-  body.textContent = text;
-  item.append(header, body);
+  // SECURITY: textContent only; bidi controls rendered as visible markers.
+  body.textContent = formatBidiText(text);
+  item.appendChild(body);
 
   if (audioBlob) {
     const mediaContainer = document.createElement("div");
@@ -588,6 +736,24 @@ async function handleIncoming(payload) {
     return;
   }
 
+  // SCAN HOOK: scan received carrier bytes after signature verification and before any decode or extraction.
+  if (env.kind === "audio_stego" || env.kind === "stego") {
+    let carrierScan;
+    try {
+      carrierScan = env.kind === "audio_stego"
+        ? scanWav(fromB64(env.audio))
+        : scanPng(fromB64(env.img));
+    } catch {
+      // SECURITY: fail closed on any scanner error.
+      carrierScan = { verdict: "blocked", codes: ["scan_error"] };
+    }
+    if (carrierScan.verdict !== "clean") {
+      const error = new Error("unsafe file");
+      error.code = "unsafe_file";
+      throw error;
+    }
+  }
+
   let text, audioBlob = null;
   try {
     if (env.kind === "audio_stego") {
@@ -605,8 +771,12 @@ async function handleIncoming(payload) {
     throw error;
   }
 
-  appendMessage(env.sender, text, false, env.kind, audioBlob);
+  // SCAN HOOK: scan decrypted text before display.
+  const textScan = scanText(text, { stegoCarriersExpected: false });
+  appendMessage(env.sender, text, false, env.kind, audioBlob, textScan.codes);
   await markSignatureSeen(hash);
+  rejectedDeliveries.get(payload.id)?.remove();
+  rejectedDeliveries.delete(payload.id);
   await acknowledge(payload.id);
 }
 
@@ -614,7 +784,9 @@ socket.on("message", (payload) => {
   incomingQueue = incomingQueue.then(async () => {
     try { await handleIncoming(payload); }
     catch (err) {
-      setStatus(`Message delivery rejected: ${err.message}`, "error");
+      const failure = deliveryFailure(err);
+      setStatus(`Message rejected: ${failure.reason}`, "error");
+      showRejectedDelivery(payload?.id, failure);
     }
   });
 });
@@ -624,8 +796,13 @@ element("audio-chat-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (sending) return;
 
-  if (!selectedAudioBuffer || !parsedWavInfo || audioTooLarge) {
+  if (!selectedAudioBuffer || !parsedWavInfo || audioTooLarge || audioBlocked) {
     setStatus("Please choose a valid 16-bit PCM WAV carrier under 10% capacity.", "error");
+    return;
+  }
+  // SCAN HOOK: require explicit confirmation for suspicious warnings before sending.
+  if (!scanConfirm.confirmed()) {
+    setStatus("Confirm the security warning before sending.", "error");
     return;
   }
   const recipient = selectedRecipient();
@@ -666,11 +843,20 @@ element("audio-chat-form").addEventListener("submit", async (event) => {
     };
 
     const result = await encryptAudioStego(params);
+    // SCAN HOOK: verify final embedded WAV passes canonical WAV rules before preview/send.
+    const generatedRawBytes = fromB64(result.envelope.audio);
+    let outScan;
+    try { outScan = scanWav(generatedRawBytes); }
+    catch { outScan = { verdict: "blocked", codes: ["wav_bad_header"] }; }
+    if (outScan.verdict !== "clean") {
+      // SECURITY: fail closed if embedded WAV fails structural verification.
+      setStatus(`Generated WAV failed safety check (${outScan.codes.join(", ")}).`, "error");
+      return;
+    }
     usedCovers.add(coverHash);
 
     // Provide download link for generated WAV
-    const generatedWavBytes = result.envelope.audio;
-    const wavBlob = new Blob([Uint8Array.from(atob(generatedWavBytes), (c) => c.charCodeAt(0))], { type: "audio/wav" });
+    const wavBlob = new Blob([generatedRawBytes], { type: "audio/wav" });
     const downloadLink = element("download-stego-wav");
     downloadLink.href = URL.createObjectURL(wavBlob);
     downloadLink.classList.remove("is-hidden");
@@ -685,10 +871,11 @@ element("audio-chat-form").addEventListener("submit", async (event) => {
 
     if (ack?.ok) {
       setStatus("Encrypted audio message delivered to server queue.", "success");
-      appendMessage("You", text, true, "audio_stego", wavBlob);
+      appendMessage("You", text, true, "audio_stego", wavBlob, textScanCodes);
       messageInput.value = "";
       messageCounter.textContent = "0 / 2,000";
       removeAudio();
+      syncAudioComposerScan({ resetText: true, resetAudio: true });
     } else {
       setStatus(`Send failed: ${ack?.error || "unknown error"}`, "error");
     }
@@ -722,6 +909,13 @@ extractFileInput.addEventListener("change", async () => {
   }
   try {
     const buffer = await file.arrayBuffer();
+    // SCAN HOOK: scan WAV before parsing or creating a blob URL for playback.
+    let wavScan;
+    try { wavScan = scanWav(buffer); }
+    catch { wavScan = { verdict: "blocked", codes: ["wav_bad_header"] }; }
+    if (wavScan.verdict !== "clean") {
+      throw new Error(`Unsafe WAV blocked (${wavScan.codes.join(", ")})`);
+    }
     parseWav(buffer);
     extractAudioBuffer = buffer;
     extractActionBtn.disabled = !extractSenderInput.value.trim();
@@ -794,7 +988,13 @@ extractActionBtn.addEventListener("click", async () => {
     }
 
     const plaintext = new TextDecoder("utf-8").decode(decrypted);
-    extractedTextOutput.textContent = plaintext;
+    // SCAN HOOK: scan extracted text and make bidi controls visible without auto-linking.
+    extractResultBox.querySelectorAll(".scan-warning-banner").forEach((el) => el.remove());
+    const textScan = scanText(plaintext, { stegoCarriersExpected: false });
+    if (textScan.codes.length > 0) {
+      extractResultBox.insertBefore(createScanBanner(textScan.codes), extractedTextOutput);
+    }
+    extractedTextOutput.textContent = formatBidiText(plaintext);
     extractResultBox.classList.remove("is-hidden");
     extractStatus.textContent = "Secret successfully extracted and decrypted!";
     extractStatus.className = "chat-status chat-status--success";

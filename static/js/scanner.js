@@ -606,3 +606,90 @@ export function lsbAdvisory(input, { kind = "png" } = {}) {
   }
   return { verdict: "clean", codes: [] };
 }
+
+/**
+ * Replace Unicode bidirectional control characters with visible `[U+XXXX]`
+ * markers so received or echoed text cannot silently reorder displayed prose.
+ */
+export function formatBidiText(text) {
+  if (typeof text !== "string") return "";
+  return text.replace(/[\u202a-\u202e\u2066-\u2069]/g, (ch) =>
+    `[U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`
+  );
+}
+
+/**
+ * Deduplicate scan reason codes across multiple scan results.
+ */
+export function mergeScanCodes(...codeLists) {
+  const merged = [];
+  for (const list of codeLists) {
+    if (!Array.isArray(list)) continue;
+    for (const code of list) addCode(merged, code);
+  }
+  return merged;
+}
+
+/**
+ * Build a safe DOM warning banner for suspicious text scan codes.
+ */
+export function createScanBanner(codes, prefix = "Warning") {
+  const banner = document.createElement("div");
+  banner.className = "scan-warning-banner";
+  banner.setAttribute("role", "alert");
+  // SECURITY: only fixed scan reason codes are rendered via textContent.
+  banner.textContent = `${prefix}: suspicious indicators (${codes.join(", ")}).`;
+  return banner;
+}
+
+/**
+ * Create an inline warning banner with an explicit "Send anyway" confirmation
+ * checkbox for suspicious (non-blocked) sender inputs.
+ */
+export function createSendConfirmation(onToggle = () => {}) {
+  const banner = document.createElement("div");
+  banner.className = "scan-confirm-banner is-hidden";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+
+  const textEl = document.createElement("span");
+  textEl.className = "scan-confirm-text";
+
+  const label = document.createElement("label");
+  label.className = "scan-confirm-label";
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.className = "scan-confirm-checkbox";
+  checkbox.addEventListener("change", () => onToggle());
+  const labelText = document.createElement("span");
+  labelText.textContent = "Send anyway";
+  label.append(checkbox, labelText);
+
+  banner.append(textEl, label);
+
+  let activeCodes = [];
+  return {
+    element: banner,
+    setCodes(codes) {
+      activeCodes = mergeScanCodes(codes);
+      if (activeCodes.length === 0) {
+        checkbox.checked = false;
+        textEl.textContent = "";
+        banner.classList.add("is-hidden");
+      } else {
+        // SECURITY: display only fixed scan codes, never raw content or filenames.
+        textEl.textContent = `Warning (${activeCodes.join(", ")}): review before sending.`;
+        banner.classList.remove("is-hidden");
+      }
+    },
+    reset() {
+      checkbox.checked = false;
+    },
+    confirmed() {
+      return activeCodes.length === 0 || checkbox.checked;
+    },
+    hasWarnings() {
+      return activeCodes.length > 0;
+    },
+  };
+}
