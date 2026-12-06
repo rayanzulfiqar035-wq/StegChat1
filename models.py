@@ -77,12 +77,16 @@ class PendingMessage(db.Model):
                 "sender": self.sender.username, "recipient": self.recipient.username,
                 "ts": self.client_ts, "eph": self.ephemeral_public_key,
                 "sig": self.signature}
-        if self.kind == "text":
+        if self.kind in ("text", "attach_image", "attach_audio"):
             envelope.update(iv=self.iv, ct=self.ciphertext)
         elif self.kind == "stego":
             envelope["img"] = self.ciphertext
-        else:
+        elif self.kind == "audio_stego":
             envelope["audio"] = self.ciphertext
+        else:
+            # SECURITY: fail closed on unexpected stored message kinds rather than
+            # mislabelling an attachment or unknown type as audio_stego.
+            raise ValueError(f"Unsupported pending message kind: {self.kind!r}")
         return envelope
 
 

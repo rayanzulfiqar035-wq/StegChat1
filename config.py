@@ -117,9 +117,18 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     # SECURITY: only send the session cookie over HTTPS connections.
     SESSION_COOKIE_SECURE = True
-    # Cap incoming request bodies to slightly above the largest allowed envelope
-    # (MAX_AUDIO_STEGO_BYTES = 10 MiB) to prevent memory exhaustion via oversized uploads.
-    MAX_CONTENT_LENGTH = max(MAX_TEXT_BYTES, 4 * ((max(MAX_STEGO_BYTES, MAX_AUDIO_STEGO_BYTES) + 2) // 3)) + 65536
+    # SECURITY: cap incoming request bodies slightly above the largest allowed
+    # base64-expanded envelope (stego carriers and encrypted attachments) plus
+    # JSON/header overhead to prevent memory exhaustion without rejecting valid sends.
+    MAX_CONTENT_LENGTH = max(
+        MAX_TEXT_BYTES,
+        4 * ((max(
+            MAX_STEGO_BYTES,
+            MAX_AUDIO_STEGO_BYTES,
+            MAX_ATTACH_IMAGE_BYTES + 16,
+            MAX_ATTACH_AUDIO_BYTES + 16,
+        ) + 2) // 3),
+    ) + 65536
 
     @classmethod
     def validate(cls) -> None:

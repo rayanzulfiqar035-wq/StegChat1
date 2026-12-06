@@ -71,6 +71,13 @@ _ENVELOPE_VERSION = 1
 _TEXT_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "iv", "ct", "sig")
 _STEGO_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "img", "sig")
 _AUDIO_STEGO_FIELDS = ("v", "kind", "sender", "recipient", "ts", "eph", "audio", "sig")
+_ATTACH_KINDS = ("attach_image", "attach_audio")
+_TEXT_LIKE_KINDS = ("text", "attach_image", "attach_audio")
+_ALL_KINDS = ("text", "stego", "audio_stego", "attach_image", "attach_audio")
+_ATTACH_LIMIT_KEYS = {
+    "attach_image": "MAX_ATTACH_IMAGE_BYTES",
+    "attach_audio": "MAX_ATTACH_AUDIO_BYTES",
+}
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,32}$")
 # §12: raw P-256 public point is 65 bytes (0x04 || X || Y); AES-GCM IV is 12.
 _EPH_BYTES = 65
@@ -99,9 +106,9 @@ def _validate_envelope(data: Any, sender: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise EnvelopeError("invalid payload")
     kind = data.get("kind")
-    if kind not in ("text", "stego", "audio_stego"):
+    if kind not in _ALL_KINDS:
         raise EnvelopeError("unsupported kind")
-    if kind == "text":
+    if kind in _TEXT_LIKE_KINDS:
         fields = _TEXT_FIELDS
     elif kind == "stego":
         fields = _STEGO_FIELDS
@@ -117,7 +124,7 @@ def _validate_envelope(data: Any, sender: str) -> dict[str, Any]:
         raise EnvelopeError("invalid recipient")
     if type(data["ts"]) is not int or not 0 < data["ts"] <= 9_007_199_254_740_991:
         raise EnvelopeError("invalid timestamp")
-    if kind == "text":
+    if kind in _TEXT_LIKE_KINDS:
         binary_fields = ("eph", "sig", "iv", "ct")
     elif kind == "stego":
         binary_fields = ("eph", "sig", "img")
@@ -135,6 +142,14 @@ def _validate_envelope(data: Any, sender: str) -> dict[str, Any]:
         if any(len(data[f]) > limit for f in binary_fields) or len(
                 json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > limit:
             raise EnvelopeError("message too large")
+    elif kind in _ATTACH_KINDS:
+        # SECURITY: check encoded lengths before base64-decoding to reject
+        # oversized attachments or malformed IVs without allocating large buffers.
+        if len(data["iv"]) != 16:
+            raise EnvelopeError("invalid iv")
+        max_decoded = int(current_app.config[_ATTACH_LIMIT_KEYS[kind]]) + 16
+        if len(data["ct"]) > 4 * ((max_decoded + 2) // 3):
+            raise EnvelopeError("attachment too large")
     elif kind == "stego":
         limit = int(current_app.config["MAX_STEGO_BYTES"])
         if len(data["img"]) > 4 * ((limit + 2) // 3):
@@ -152,6 +167,16 @@ def _validate_envelope(data: Any, sender: str) -> dict[str, Any]:
         if len(_decode_b64(data["iv"])) != 12:
             raise EnvelopeError("invalid iv")
         if len(_decode_b64(data["ct"])) < 16:
+            raise EnvelopeError("invalid ciphertext")
+    elif kind in _ATTACH_KINDS:
+        if len(_decode_b64(data["iv"])) != 12:
+            raise EnvelopeError("invalid iv")
+        # SECURITY: server never inspects or tries to decrypt attachment ct;
+        # only strict base64 and opaque byte bounds (17 .. limit + 16) apply.
+        ct_bytes = _decode_b64(data["ct"])
+        if len(ct_bytes) > max_decoded:
+            raise EnvelopeError("attachment too large")
+        if len(ct_bytes) < 17:
             raise EnvelopeError("invalid ciphertext")
     elif kind == "stego":
         png = _decode_b64(data["img"])
@@ -247,8 +272,11 @@ def handle_send_message(data: Any) -> dict[str, Any]:
         audit_event("rate_limit", current_user.username, reason="socket")
         return {"ok": False, "error": "rate_limited"}
 
-    if isinstance(data, dict) and data.get("kind") in ("stego", "audio_stego") and not _send_rate_allowed(
-            current_user.id, "socket_stego_rates", 5):
+    if (
+        isinstance(data, dict)
+        and data.get("kind") in ("stego", "audio_stego", *_ATTACH_KINDS)
+        and not _send_rate_allowed(current_user.id, "socket_stego_rates", 5)
+    ):
         audit_event("rate_limit", current_user.username, reason="socket")
         return {"ok": False, "error": "rate_limited"}
 
@@ -276,9 +304,28 @@ def handle_send_message(data: Any) -> dict[str, Any]:
                                                   recipient_id=recipient.id).count()
             if count >= current_app.config["MAX_PENDING_PER_PAIR"]:
                 return reject_message("queue_full")
-            ciphertext = envelope["ct"] if envelope["kind"] == "text" else (
-                envelope["img"] if envelope["kind"] == "stego" else envelope["audio"]
-            )
+            if envelope["kind"] in _ATTACH_KINDS:
+                # SECURITY: enforce per-pair queued attachment ciphertext byte quota
+                # under the connection lock so concurrent sends cannot bypass it.
+                queued_bytes = (
+                    db.session.query(
+                        db.func.coalesce(db.func.sum(db.func.length(PendingMessage.ciphertext)), 0)
+                    )
+                    .filter(
+                        PendingMessage.sender_id == current_user.id,
+                        PendingMessage.recipient_id == recipient.id,
+                        PendingMessage.kind.in_(_ATTACH_KINDS),
+                    )
+                    .scalar()
+                )
+                if queued_bytes + len(envelope["ct"]) > int(current_app.config["MAX_PENDING_BYTES_PER_PAIR"]):
+                    return reject_message("queue_full")
+            if envelope["kind"] in _TEXT_LIKE_KINDS:
+                ciphertext = envelope["ct"]
+            elif envelope["kind"] == "stego":
+                ciphertext = envelope["img"]
+            else:
+                ciphertext = envelope["audio"]
             message = PendingMessage(sender_id=current_user.id, recipient_id=recipient.id,
                                      kind=envelope["kind"], ciphertext=ciphertext,
                                      iv=envelope.get("iv"), ephemeral_public_key=envelope["eph"],
