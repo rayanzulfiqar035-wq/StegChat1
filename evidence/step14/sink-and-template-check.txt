@@ -1,0 +1,21 @@
+=== JS Sink Search (static/js) ===
+Command: Select-String -Path (Get-ChildItem -Recurse static\js -Filter *.js).FullName -Pattern "innerHTML|outerHTML|document\.write|eval\("
+Result:
+static\js\audio_chat.js:627:  actionsEl.innerHTML = "";
+(Pre-existing empty-string clear from Step 10/11; zero new sinks in static/js/attachments.js, scanner.js, crypto.js, or chat.js.)
+
+=== Template Inline Script / Handler / Style Search (templates) ===
+Command: Select-String -Path (Get-ChildItem -Recurse templates -Filter *.html).FullName -Pattern "<script[^>]*>(?!\s*</script>)|onclick=|onerror=|onload=|onchange=|onsubmit=|style="
+Result: (0 matches)
+
+=== CSP Verification (app.py lines 40-50) ===
+Unchanged since Step 13 (git diff 5fcca71 -- app.py changed only max_http_buffer_size):
+default-src: 'self'
+script-src: 'self'
+style-src: 'self'
+img-src: 'self' blob: data:
+media-src: 'self' blob:
+connect-src: app.config["CSP_CONNECT_SRC"] ('self' wss://localhost:5000 wss://127.0.0.1:5000)
+frame-ancestors: 'none'
+base-uri: 'self'
+form-action: 'self'

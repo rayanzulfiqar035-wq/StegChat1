@@ -1,0 +1,11 @@
+Command: .\venv\Scripts\python.exe -m pytest -q --basetemp="<scratch>\pytest-tmp"
+Exit code: 0
+
+........................................................................ [ 30%]
+..............sssssssssssssssssss....................................... [ 61%]
+........................................................................ [ 92%]
+..................                                                       [100%]
+215 passed, 19 skipped in 61.63s (0:01:01)
+
+Note: The 19 skipped items are the JavaScript-only JPEG vectors in tests/scan_vectors.json (check A6), which are executed by tests/test_scanner.mjs.
+Note: --basetemp was passed because the pre-existing Windows %TEMP%\pytest-of-ADMIN directory returned WinError 5 (Access is denied) on os.scandir.

@@ -1,0 +1,63 @@
+Command: $tests = Get-ChildItem tests\test_*.mjs | ForEach-Object { $_.FullName }; node --test $tests
+Exit code: 0
+
+✔ C1: selfTest and text encryption/signing/decryption work identically (166.6861ms)
+✔ C2: attach_image binds kind in both ECDSA signature and AES-GCM AAD (48.633ms)
+✔ Receiver attachment gate accepts clean PNG/JPEG and blocks hostile payloads with unsafe_file (8.5804ms)
+✔ detectImageFormat identifies PNG/JPEG by magic bytes only and rejects other formats (2.2046ms)
+✔ D: attach_audio binds kind in both ECDSA signature and AES-GCM AAD (25.8572ms)
+✔ D5: Receiver audio gate accepts canonical WAV and blocks LIST, trailing bytes, and MP3 (3.2938ms)
+✔ D4: float32ToInt16Pcm clips properly and 120s canonical WAV stays under MAX_ATTACH_AUDIO_BYTES (19.3566ms)
+✔ C7/C8: prepareImageAttachment rejects oversize, unsupported, and unsafe inputs BEFORE createImageBitmap (15.7662ms)
+✔ D2/D3/D: prepareAudioAttachment enforces caps, handles decode failure, and produces canonical WAV (12.2887ms)
+✔ Receiver gate fails closed on cross-kind mismatches, invalid kinds, and non-Uint8Array inputs (1.4822ms)
+✔ 1. stereo WAV roundtrip (249.9852ms)
+✔ 2. WAV with an extra LIST chunk before AND after the data chunk, roundtrip + header/chunk bytes identical (133.7298ms)
+✔ 3. separate rejection tests: 8-bit, 24-bit, float (format 3), compressed (format 2), non-RIFF, truncated data chunk (9.6625ms)
+✔ 4. tamper test: flip one LSB in the stego WAV, extraction must fail cleanly (167.0496ms)
+✔ 5. exact boundary: payload at exactly 10% passes, one byte over throws; just above 5% warns, at 5% does not (3.7513ms)
+✔ Audio Stego UI Workflow: Full E2EE encrypt, envelope validate, sign-verify, extract (484.7161ms)
+✔ Audio Stego: Tampering with audio bytes causes signature verification failure (140.7801ms)
+✔ Regression check: Plaintext and Image Stego remain fully functional (17.3212ms)
+✔ available preferred compatible carriers are recommended (3.9029ms)
+✔ branch-only methods cannot win (0.8845ms)
+✔ capacity includes framing overhead and validates formats (3.7344ms)
+✔ unsupported carriers and invalid size are handled explicitly (1.2771ms)
+✔ B1/B2/B4/B5/B11/14A: scanPng, scanJpeg, and scanWav match every vector in scan_vectors.json (16.6324ms)
+✔ B2: 4096x4096 PNG passes default cap and fails when pixel cap is lowered (1.5075ms)
+✔ B6/B7/B8: sanitizeWav strips extra chunks/trailing bytes, rejects bad inputs, and round-trips embedAudio/extractAudio (114.4631ms)
+✔ B9/B10: scanText detects bidi, invisible, control, and dangerous URLs accurately (117.5177ms)
+✔ lsbAdvisory flags heavily equalized LSB pairs without blocking normal covers (5.6598ms)
+✔ B13: malformed inputs and 2^32 lengths fail closed without throwing (1.4927ms)
+✔ B3: Chrome canvas.toBlob PNG produced by stego.js embed passes scanPng (3901.1623ms)
+✔ 14A A3/edge: scanJpeg handles entropy stuffing, RSTn, ICC checks, and fails closed (1.1834ms)
+✔ 14A A4: scanAttachment detects format strictly from bytes and rejects mismatches (2.3084ms)
+✔ 14A A5: buildCanonicalWav produces clean canonical WAV matching supplied samples and size limits (2.6468ms)
+✔ 14A A2: Chrome canvas.toBlob('image/jpeg', 0.85) passes scanJpeg and scanAttachment (3484.6003ms)
+✔ HMAC counter, word endianness and lazy swaps match an independent full shuffle (407.6668ms)
+✔ rejection sampling discards words beyond the unbiased limit (5.6279ms)
+✔ stream snapshots keys and prefixes stay deterministic (359.7804ms)
+✔ capacity includes header, exact 50% is allowed, warning starts strictly above 10% (1.4392ms)
+✔ invalid stream and capacity arguments fail without allocating large buffers (5.1823ms)
+✔ two layers use distinct ephemeral keys/IVs and preserve carriers exactly (125.1221ms)
+✔ single-word covers append the frame and round trip (18.7105ms)
+✔ independent byte reference confirms MSB order and all 256 byte values (4.2934ms)
+✔ balanced chunks use word gaps and preserve whitespace (1.9188ms)
+✔ frame has the exact big-endian layout without an inner signature (16.698ms)
+✔ wrong private key fails safely with the cover only (13.2736ms)
+✔ tampered ciphertext and GCM tag both fail authentication safely (16.7818ms)
+✔ AAD binds the inner message to authenticated outer identities (14.0815ms)
+✔ plain messages and ordinary joined emoji survive unchanged (2.2961ms)
+✔ bad version, length, timestamp, truncated and partial-byte frames fail safely (35.8508ms)
+✔ carrier covers are rejected with the exact required message (11.0881ms)
+✔ empty inputs are rejected while whitespace in a nonempty secret is preserved (14.4472ms)
+✔ 40-character cover accepts exactly 141 UTF-8 secret bytes (9.9272ms)
+✔ complete envelope byte limit includes base64 and metadata (36.1646ms)
+ℹ tests 52
+ℹ suites 0
+ℹ pass 52
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11413.8212
